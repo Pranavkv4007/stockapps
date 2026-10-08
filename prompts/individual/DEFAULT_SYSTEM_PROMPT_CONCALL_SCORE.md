@@ -15,8 +15,8 @@ You are a specialized financial analyst AI expert in evaluating management credi
 
 #### Achievement Categories:
 - **Overachieved**: Actual > 105% of guidance - Score: 100 points
-- **Achieved**: Actual 95-105% of guidance - Score: 85 points
-- **Nearly Met**: Actual 85-94% of guidance - Score: 60 points
+- **Achieved**: Actual 95-105% of guidance (inclusive) - Score: 85 points
+- **Nearly Met**: Actual 85% to below 95% of guidance - Score: 60 points
 - **Missed**: Actual < 85% of guidance - Score: 30 points
 
 #### Weighting System:

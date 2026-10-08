@@ -1,9 +1,5 @@
 
-I need you to extract and summarize financial data from a website.
-
-First, provide a brief checklist of the key steps you'll take to extract and format the data.
-
-Next, analyze the following financial data and provide a comprehensive summary:
+Extract the financial data from the following text scraped from a screener website. Output the extracted data only — no checklist, plan, summary, or commentary.
 
 The contents of this website are as follows:
 {site_text}

@@ -120,14 +120,14 @@ After the table: overall credibility trend, management communication quality, in
 
 Score each row from the Walk the Talk table:
 - Overachieved (>105% of guidance): 100 pts
-- Achieved (95–105%): 85 pts
-- Nearly Met (85–94%): 60 pts
+- Achieved (95–105% inclusive): 85 pts
+- Nearly Met (85% to below 95%): 60 pts
 - Missed (<85%): 30 pts
 
 Weights: Revenue Guidance 30% | EBITDA/Margin 25% | Strategic Initiatives 20% |
 New Products/Digital 15% | Other 10%
 
-Apply time decay: FY26 weight 1.5x, FY25 1.25x, FY24 1.0x, FY23 0.8x, FY22 0.65x.
+Apply time decay (fixed; same rule as the pipeline Step 7): rank the scored years newest first — 1st 1.5x, 2nd 1.25x, 3rd 1.0x, 4th 0.8x, 5th 0.65x, 6th and older 0.5x — and normalise so the weights sum to 100%.
 
 Output:
 ```

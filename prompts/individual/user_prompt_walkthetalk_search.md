@@ -1,7 +1,7 @@
-Use Google Search to find real management guidance and actual outcomes for {company_name} covering FY20 to FY25.
+Use web search to find real management guidance and actual outcomes for {company_name} covering FY20 through the latest completed fiscal year as of today ({today}), plus any guidance already issued for the current and next fiscal year (Indian fiscal year FYxx runs 1 April 20(xx-1) to 31 March 20xx).
 
 Search for:
-1. Earnings call transcripts, investor day presentations, and concall notes (FY20–FY25) where management stated quantitative or qualitative targets for AUM, revenue, PAT, client additions, RM growth, or other KPIs
+1. Earnings call transcripts, investor day presentations, and concall notes (FY20 to date) where management stated quantitative or qualitative targets for revenue, EBITDA/margins, PAT, product launches, capacity/capex, strategic initiatives, regulatory approvals, or the operating KPIs specific to {company_name}'s business
 2. Quarterly and annual results filings on BSE/NSE, or on screener.in, moneycontrol.com, or the company's investor relations page
 3. Any press releases or Annual Reports that contain forward-looking guidance from management
 
@@ -31,7 +31,6 @@ Then provide a comprehensive assessment covering:
 ### CRITICAL ACCURACY RULES (non-negotiable)
 - **Revenue from Operations vs Total Income**: Always cite **Revenue from Operations** (the top-line sales figure). Do NOT use Total Income, which includes other income (interest, dividends, etc.) and is materially higher. For Indian listed companies these are two distinct line items.
 - **Annual vs quarterly growth rates**: When stating a fiscal year's revenue growth %, use the full-year P&L figures only. Never substitute a single quarter's YoY growth rate for the full-year annual growth rate.
-- **Efficiency ratios**: Report Working Capital Days, Debtor Days, etc. from the Ratios section of official filings. Do not estimate or infer prior-year values.
 
 ### CRITICAL: Guidance Period Assignment (NON-NEGOTIABLE)
 - The 'Year/Period' column must show the fiscal year the guidance TARGET applies to — NOT the fiscal year in which the earnings call was held.

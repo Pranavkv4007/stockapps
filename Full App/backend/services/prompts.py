@@ -2,6 +2,7 @@
 All pipeline prompts, loaded from the repo-root prompts/ folder:
   prompts/sector/<NAME>.md      — sector pipeline
   prompts/individual/<NAME>.md  — individual pipeline
+  prompts/shared/<NAME>.md      — text appended to every LLM call (NON_INTERACTIVE)
 Each file is named after the constant / function below. System prompts are
 used verbatim; user-prompt files are templates whose {placeholders} are filled
 by the matching function. Files are read as-is (keep their exact whitespace).
@@ -30,6 +31,11 @@ def _render(pipeline, name, **values):
 def _today():
     from datetime import datetime
     return datetime.now().strftime("%d %B %Y")
+
+
+# Appended to the system prompt of every LLM call (all providers) by the llm()
+# dispatchers: the chain is unattended, so the model must never stop to ask.
+NON_INTERACTIVE = load_prompt("shared", "NON_INTERACTIVE")
 
 
 # ============================================================================
@@ -66,6 +72,8 @@ DEFAULT_SYSTEM_PROMPT_KPI_CAL = load_prompt("individual", "DEFAULT_SYSTEM_PROMPT
 DEFAULT_SYSTEM_PROMPT_GEMINI_SEARCH = load_prompt("individual", "DEFAULT_SYSTEM_PROMPT_GEMINI_SEARCH")
 DEFAULT_SYSTEM_PROMPT_FINAL = load_prompt("individual", "DEFAULT_SYSTEM_PROMPT_FINAL")
 DEFAULT_SYSTEM_PROMPT_CONCALL_SCORE = load_prompt("individual", "DEFAULT_SYSTEM_PROMPT_CONCALL_SCORE")
+# Step 4 post-processing: KPI table -> clean JSON of numeric values (not user-editable)
+DEFAULT_SYSTEM_PROMPT_KPI_CLEAN = load_prompt("individual", "DEFAULT_SYSTEM_PROMPT_KPI_CLEAN")
 
 
 # ============================================================================
@@ -99,6 +107,10 @@ def user_prompts_kpi_cal(financial_data, sector_kpi_json):
 def user_prompts_gemini_search(company_name, sector_kpi_json):
     return _render("individual", "user_prompts_gemini_search",
                    company_name=company_name, sector_kpi_json=sector_kpi_json)
+
+
+def user_prompt_kpi_clean(kpi_values):
+    return _render("individual", "user_prompt_kpi_clean", kpi_values=kpi_values)
 
 
 def create_user_prompt_final(
@@ -172,7 +184,7 @@ def _walkthetalk_company_context(company_name, screener_url=None, annual_actuals
 
 ### CRITICAL: COMPANY IDENTITY & REPORTED ACTUALS (non-negotiable — overrides anything above)
 - {company_name} is a company **LISTED on NSE/BSE**{f" (Screener.in page: {screener_url})" if screener_url else ""}. Do NOT describe it as private or unlisted, and do NOT analyse a different entity with a similar name. If it listed recently, its DRHP/RHP/prospectus and post-listing earnings calls are primary sources of guidance.
-- **Coverage override:** cover FY20 through the LATEST fiscal year in the table below (e.g. FY26 if present) — not only FY20–FY25. A multi-year target (e.g. "₹1,000 Cr turnover by FY26") goes in the row of its TARGET year and is compared against that year's actual."""
+- **Coverage override:** cover FY20 through the LATEST fiscal year in the table below (e.g. FY26 if present) — never stop at an earlier year. A multi-year target (e.g. "₹1,000 Cr turnover by FY26") goes in the row of its TARGET year and is compared against that year's actual."""
     if annual_actuals:
         block += f"""
 - **Actual Outcome source:** the table below holds the company's reported annual figures from Screener.in. Use these EXACT figures for every 'Actual Outcome' cell. Do NOT replace them with numbers from web search or memory — use search ONLY to find what management GUIDED. Screener 'Sales' = Revenue from Operations.
@@ -184,13 +196,14 @@ def _walkthetalk_company_context(company_name, screener_url=None, annual_actuals
 
 
 def user_prompt_walkthetalk(company_name, screener_url=None, annual_actuals=None):
-    return (_render("individual", "user_prompt_walkthetalk", company_name=company_name)
+    return (_render("individual", "user_prompt_walkthetalk", company_name=company_name, today=_today())
             + _walkthetalk_company_context(company_name, screener_url, annual_actuals))
 
 
 def user_prompt_walkthetalk_search(company_name, screener_url=None, annual_actuals=None):
     """Search-grounded variant — used when Gemini Search grounding is active."""
-    return (_render("individual", "user_prompt_walkthetalk_search", company_name=company_name)
+    return (_render("individual", "user_prompt_walkthetalk_search", company_name=company_name,
+                    today=_today())
             + _walkthetalk_company_context(company_name, screener_url, annual_actuals))
 
 

@@ -126,10 +126,10 @@ def add_log(msg):
 
 def build_prompt(system_prompt, user_prompt, model_name):
     if model_name == "gemini":
-        return f"{system_prompt}\n\n{user_prompt}"
+        return f"{system_prompt}{NON_INTERACTIVE}\n\n{user_prompt}"
     elif model_name in ("openai", "gpt4o"):
         return [
-            {"role": "system", "content": system_prompt},
+            {"role": "system", "content": system_prompt + NON_INTERACTIVE},
             {"role": "user", "content": user_prompt},
         ]
     return None
@@ -176,7 +176,7 @@ def llm_json(system_prompt, user_prompt, model_name="openai"):
             gemini_client = get_gemini_client()
             if gemini_client is None:
                 raise ValueError("GOOGLE_API_KEY is not set.")
-            prompt = f"{system_prompt}\n\n{user_prompt}"
+            prompt = f"{system_prompt}{NON_INTERACTIVE}\n\n{user_prompt}"
             response = gemini_client.models.generate_content(
                 model=GEMINI_MODEL,
                 contents=[{"role": "user", "parts": [{"text": prompt}]}],
@@ -190,7 +190,7 @@ def llm_json(system_prompt, user_prompt, model_name="openai"):
             response = openai_client.chat.completions.create(
                 model=OPENAI_MODEL,
                 messages=[
-                    {"role": "system", "content": system_prompt},
+                    {"role": "system", "content": system_prompt + NON_INTERACTIVE},
                     {"role": "user", "content": user_prompt},
                 ],
                 response_format={"type": "json_object"},
@@ -203,7 +203,7 @@ def llm_json(system_prompt, user_prompt, model_name="openai"):
             response = openai_client.chat.completions.create(
                 model=GPT4O,
                 messages=[
-                    {"role": "system", "content": system_prompt},
+                    {"role": "system", "content": system_prompt + NON_INTERACTIVE},
                     {"role": "user", "content": user_prompt},
                 ],
                 response_format={"type": "json_object"},
@@ -290,6 +290,7 @@ DEFAULT_SYSTEM_PROMPT_JSON     = _shared_prompts.DEFAULT_SYSTEM_PROMPT_JSON
 user_prompt_screener           = _shared_prompts.user_prompt_screener_sector
 user_prompt_score              = _shared_prompts.user_prompt_score
 user_prompt_json               = _shared_prompts.user_prompt_json
+NON_INTERACTIVE                = _shared_prompts.NON_INTERACTIVE
 
 
 # ============================================================================

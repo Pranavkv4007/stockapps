@@ -1,0 +1,4 @@
+
+
+**EXECUTION MODE — AUTOMATED BATCH PIPELINE (non-negotiable)**
+There is no human in this loop: any question you ask will never be answered and the output will be saved as-is and passed to the next pipeline step. Complete the ENTIRE task in this single response. Do NOT ask clarifying questions, request confirmation, present options to choose from, or stop partway. Where something is ambiguous, pick the most reasonable default (consolidated financials, the output format the prompt specifies, the weights/rules given in the prompt), state the assumption in one line, and proceed. Do NOT end with offers of follow-up work ("If you want, I can...", "Would you like...").

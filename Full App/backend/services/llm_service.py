@@ -7,6 +7,7 @@ import os
 import re
 import json
 
+from backend.services.prompts import NON_INTERACTIVE
 from backend.config import OPENAI_MODEL, GPT4O, GEMINI_MODEL, CLAUDE_HAIKU, CLAUDE_SONNET, CLAUDE_OPUS, GEMINI_FLASH_LITE, GEMINI_FLASH, GEMINI_PRO, MODEL_IDS
 
 # Lazy singletons
@@ -48,27 +49,17 @@ def get_claude_client():
     return _claude_client
 
 
-# ── OpenAI non-interactive guard ─────────────────────────────────────────────
-# gpt-5-family models behave like chat assistants: they ask clarifying questions
-# ("Standalone or consolidated? Once you confirm I will...") or end with
-# "If you want, I can...". In a batch pipeline nobody answers, so the question
-# itself gets saved as the analysis. Every OpenAI call gets this directive, and a
-# reply that is still a clarification request gets one automatic "proceed" turn.
-OPENAI_NON_INTERACTIVE = (
-    "\n\n**EXECUTION MODE — AUTOMATED BATCH PIPELINE (non-negotiable)**\n"
-    "There is no human in this loop: any question you ask will never be answered and the "
-    "output will be saved as-is. Complete the ENTIRE task in this single response. "
-    "Do NOT ask clarifying questions, request confirmation, present options to choose from, "
-    "or stop partway. Where something is ambiguous, pick the most reasonable default "
-    "(consolidated financials, markdown tables in this response, the weights/rules given in "
-    "the prompt), state the assumption in one line, and proceed. "
-    "Do NOT end with offers of follow-up work (\"If you want, I can...\", \"Would you like...\")."
-)
-
+# ── Non-interactive guard (all providers) ───────────────────────────────────
+# Chat models ask clarifying questions ("Standalone or consolidated? Once you
+# confirm I will...") or end with "If you want, I can...". In a batch pipeline
+# nobody answers, so the question itself gets saved as the analysis. Every LLM
+# call (OpenAI, Gemini, Claude) appends NON_INTERACTIVE (prompts/shared/
+# NON_INTERACTIVE.md) to its system prompt, and an OpenAI reply that is still a
+# clarification request gets one automatic "proceed" turn.
 OPENAI_PROCEED_FOLLOWUP = (
     "There is no human available to answer questions — this is an automated pipeline. "
-    "Proceed NOW using the most reasonable defaults (consolidated financials, markdown output "
-    "in this response, the weights and rules already given) and deliver the complete final "
+    "Proceed NOW using the most reasonable defaults (consolidated financials, the output format "
+    "originally specified, the weights and rules already given) and deliver the complete final "
     "output exactly as originally requested. Do not ask any further questions."
 )
 
@@ -122,10 +113,10 @@ def resolve_gemini_model_id(model_name: str) -> str:
 
 def build_prompt(system_prompt, user_prompt, model_name):
     if model_name == "gemini":
-        return f"{system_prompt}\n\n{user_prompt}"
+        return f"{system_prompt}{NON_INTERACTIVE}\n\n{user_prompt}"
     elif model_name in ("openai", "gpt4o"):
         return [
-            {"role": "system", "content": system_prompt + OPENAI_NON_INTERACTIVE},
+            {"role": "system", "content": system_prompt + NON_INTERACTIVE},
             {"role": "user", "content": user_prompt},
         ]
     return None
@@ -167,7 +158,7 @@ def llm(system_prompt, user_prompt, model_name):
             response = claude_client.messages.create(
                 model=claude_model,
                 max_tokens=8096,
-                system=system_prompt,
+                system=system_prompt + NON_INTERACTIVE,
                 messages=[{"role": "user", "content": user_prompt}],
             )
             return response.content[0].text
@@ -190,7 +181,7 @@ def llm_json(system_prompt, user_prompt, model_name="gemini-flash"):
         )
         config = types.GenerateContentConfig(
             response_mime_type="application/json",
-            system_instruction=system_prompt,
+            system_instruction=system_prompt + NON_INTERACTIVE,
         )
         response = gemini_client.models.generate_content(
             model=model_id,
@@ -222,7 +213,7 @@ def gemini_llm_kpi(system_prompt, user_prompt, company_name, model_name=None):
 
     grounding_tool = types.Tool(google_search=types.GoogleSearch())
     config = types.GenerateContentConfig(
-        tools=[grounding_tool], system_instruction=system_prompt
+        tools=[grounding_tool], system_instruction=system_prompt + NON_INTERACTIVE
     )
     contents = [
         types.Content(role="user", parts=[types.Part(text=user_prompt)])
@@ -250,7 +241,7 @@ def openai_llm_search(system_prompt, user_prompt, model_name="openai"):
         raise ValueError("OPENAI_API_KEY is not set.")
 
     model_id = GPT4O if model_name == "gpt4o" else OPENAI_MODEL
-    instructions = system_prompt + OPENAI_NON_INTERACTIVE
+    instructions = system_prompt + NON_INTERACTIVE
     tools = [{
         "type": "web_search",
         "search_context_size": "high",
@@ -311,8 +302,8 @@ FIX_OVERALL_SCORE = (
 )
 FIX_CREDIBILITY_SCORE = (
     "\n\n**CORRECTION (your previous attempt was unusable):** it was empty, asked a question, "
-    "or did not end with '**Final Credibility Score: X/100**'. Follow rules 7 and 8 (no explicit guidance at all "
-    "→ end with '**Final Credibility Score: N/A (no explicit guidance)**'), choose your own time-decay weights, "
+    "or did not end with '**Final Credibility Score: X/100**'. Follow rule 7, FINAL SCORE LINE (no explicit guidance at all "
+    "→ end with '**Final Credibility Score: N/A (no explicit guidance)**'), use the fixed time-decay weights from Step B, "
     "and deliver the complete analysis ending with that exact line."
 )
 

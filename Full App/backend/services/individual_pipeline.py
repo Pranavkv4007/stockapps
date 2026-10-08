@@ -77,14 +77,14 @@ async def run_individual_pipeline(
     m6 = models.get("step6", "openai")  # Walk the talk (web search, gpt-5-mini)
     m7 = models.get("step7", "openai")
 
-    # Custom prompts with defaults
-    sp_screener = custom_prompts.get("screener", prompts.DEFAULT_SYSTEM_PROMPT_SCREENER_IND)
-    sp_json = custom_prompts.get("json", prompts.DEFAULT_SYSTEM_PROMPT_JSON_IND)
-    sp_kpi = custom_prompts.get("kpi", prompts.DEFAULT_SYSTEM_PROMPT_KPI)
-    sp_kpi_cal = custom_prompts.get("kpi_cal", prompts.DEFAULT_SYSTEM_PROMPT_KPI_CAL)
-    sp_gemini_search = custom_prompts.get("gemini_search", prompts.DEFAULT_SYSTEM_PROMPT_GEMINI_SEARCH)
-    sp_final = custom_prompts.get("final", prompts.DEFAULT_SYSTEM_PROMPT_FINAL)
-    sp_concall_score = custom_prompts.get("concall_score", prompts.DEFAULT_SYSTEM_PROMPT_CONCALL_SCORE)
+    # Custom prompts with defaults (empty string = not supplied, same as sector_pipeline)
+    sp_screener = custom_prompts.get("screener") or prompts.DEFAULT_SYSTEM_PROMPT_SCREENER_IND
+    sp_json = custom_prompts.get("json") or prompts.DEFAULT_SYSTEM_PROMPT_JSON_IND
+    sp_kpi = custom_prompts.get("kpi") or prompts.DEFAULT_SYSTEM_PROMPT_KPI
+    sp_kpi_cal = custom_prompts.get("kpi_cal") or prompts.DEFAULT_SYSTEM_PROMPT_KPI_CAL
+    sp_gemini_search = custom_prompts.get("gemini_search") or prompts.DEFAULT_SYSTEM_PROMPT_GEMINI_SEARCH
+    sp_final = custom_prompts.get("final") or prompts.DEFAULT_SYSTEM_PROMPT_FINAL
+    sp_concall_score = custom_prompts.get("concall_score") or prompts.DEFAULT_SYSTEM_PROMPT_CONCALL_SCORE
 
     run.status = "running"
     log = lambda msg: mgr.add_log(run_id, msg)
@@ -320,15 +320,9 @@ async def _step_4(run_id, r, log, sp_gemini_search, sp_kpi_cal, model):
 
     # Clean KPI output
     log("Cleaning KPI output...")
-    clean_system = (
-        "You are a precise financial data extractor. "
-        "Read the provided financial summary and output only the numerical values with their field names. "
-        "Exclude all fields with N/A, missing values, or descriptive wording. "
-        "Return the result strictly in JSON format with key-value pairs."
-    )
-    clean_user = f"The following is the financial data: {sector_kpis_ratios}"
     r["result_kpi_values_clean"] = await asyncio.to_thread(
-        llm, clean_system, clean_user, model
+        llm, prompts.DEFAULT_SYSTEM_PROMPT_KPI_CLEAN,
+        prompts.user_prompt_kpi_clean(sector_kpis_ratios), model
     )
     return True
 
@@ -422,7 +416,7 @@ async def _step_6_gemini(r, log, model, search_system):
     grounding_tool = types.Tool(google_search=types.GoogleSearch())
     config = types.GenerateContentConfig(
         tools=[grounding_tool],
-        system_instruction=search_system,
+        system_instruction=search_system + prompts.NON_INTERACTIVE,
     )
     contents = [
         types.Content(

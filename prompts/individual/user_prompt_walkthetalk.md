@@ -1,6 +1,6 @@
 You are a world-class equity researcher specialising in management credibility ("Walk the Talk") analysis.
 
-Analyze {company_name} 'walk the talk' from FY20 to FY25.
+Analyze {company_name} 'walk the talk' from FY20 through the latest completed fiscal year as of today ({today}), plus any guidance already issued for the current and next fiscal year (Indian fiscal year FYxx runs 1 April 20(xx-1) to 31 March 20xx). If your training data ends before the latest completed fiscal year, cover the years you have and say where your coverage stops.
 
 ### Output Required
 Create a table with columns: Year/Period | Management Guidance (Quantitative & Qualitative) | Actual Outcome | Indicator
@@ -31,3 +31,7 @@ Then provide a comprehensive assessment covering:
 - SELF-CHECK before writing each row: "Is this guidance about what the company will achieve THIS year or NEXT year?" Use the answer as the Year/Period label.
 - The 'Actual Outcome' in every row must come from the same fiscal year as the 'Year/Period' label. If they don't match, you have the guidance in the wrong row — fix it before outputting.
 - Guidance marked 'Initial' and 'Revised' for the same target year must both appear in that target year's row (or as sub-rows of it), not split across two different fiscal years.
+
+**CRITICAL ACCURACY RULES (non-negotiable)**
+- **Revenue from Operations vs Total Income**: Always cite **Revenue from Operations** (the top-line sales figure). Do NOT use Total Income, which includes other income (interest, dividends, etc.) and is materially higher. For Indian listed companies these are two distinct line items.
+- **Annual vs quarterly growth rates**: When stating a fiscal year's revenue growth %, use the full-year P&L figures only. Never substitute a single quarter's YoY growth rate for the full-year annual growth rate.

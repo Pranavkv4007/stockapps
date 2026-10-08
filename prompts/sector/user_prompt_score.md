@@ -24,8 +24,22 @@
     - **Financial Health (25% weight)**: Assess liquidity, solvency, and capital structure (e.g., Debt/Equity, Cash).
     - **Profitability (25% weight)**: Evaluate margins, returns, and efficiency (e.g., ROE, ROA, Operating Profit Margin).
     - **Growth Quality (20% weight)**: Analyze revenue and earnings growth and their sustainability (e.g., Sales Growth, Profit Growth).
-    - **Valuation (15% weight)**: Examine trading multiples against sector norms (e.g., P/E, P/B).
+    - **Valuation (15% weight)**: Examine trading multiples (e.g., P/E, P/B) relative to the company's own growth, returns, and history in the provided data. Do not cite external sector averages.
     - **Competitive Position (15% weight)**: Infer competitive advantages from financial data (e.g., stable margins, high returns).
+
+**CRITICAL: SCORE ARITHMETIC (non-negotiable)**
+Score each dimension in points out of its weight and fill in this exact table (integer scores only):
+
+| Dimension | Max Points | Your Score |
+|---|---|---|
+| Financial Health | 25 | [0–25] |
+| Profitability | 25 | [0–25] |
+| Growth Quality | 20 | [0–20] |
+| Valuation | 15 | [0–15] |
+| Competitive Position | 15 | [0–15] |
+| **OVERALL SCORE** | **100** | **[sum of the 5 rows above]** |
+
+The OVERALL SCORE must equal the arithmetic sum of the 5 dimension scores. Do not estimate it separately.
 
 **2. Data Handling Requirements**
 - **Ratios**: If a ratio is present in the provided data (e.g., `Sales Growth`, `ROE`), use it directly. If you calculate a new ratio from the raw numbers, clearly label it as `[CALCULATED]`.

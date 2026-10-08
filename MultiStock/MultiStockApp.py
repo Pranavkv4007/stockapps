@@ -145,27 +145,17 @@ def add_log(msg):
     st.session_state.logs.append(f"[{ts}] {msg}")
 
 
-# ── OpenAI non-interactive guard ─────────────────────────────────────────────
-# gpt-5-family models behave like chat assistants: they ask clarifying questions
-# ("Standalone or consolidated? Once you confirm I will...") or end with
-# "If you want, I can...". In a batch pipeline nobody answers, so the question
-# itself gets saved as the analysis. Every OpenAI call gets this directive, and a
-# reply that is still a clarification request gets one automatic "proceed" turn.
-OPENAI_NON_INTERACTIVE = (
-    "\n\n**EXECUTION MODE — AUTOMATED BATCH PIPELINE (non-negotiable)**\n"
-    "There is no human in this loop: any question you ask will never be answered and the "
-    "output will be saved as-is. Complete the ENTIRE task in this single response. "
-    "Do NOT ask clarifying questions, request confirmation, present options to choose from, "
-    "or stop partway. Where something is ambiguous, pick the most reasonable default "
-    "(consolidated financials, markdown tables in this response, the weights/rules given in "
-    "the prompt), state the assumption in one line, and proceed. "
-    "Do NOT end with offers of follow-up work (\"If you want, I can...\", \"Would you like...\")."
-)
-
+# ── Non-interactive guard (all providers) ───────────────────────────────────
+# Chat models ask clarifying questions ("Standalone or consolidated? Once you
+# confirm I will...") or end with "If you want, I can...". In a batch pipeline
+# nobody answers, so the question itself gets saved as the analysis. Every LLM
+# call (OpenAI, Gemini, Claude) appends NON_INTERACTIVE (prompts/shared/
+# NON_INTERACTIVE.md) to its system prompt, and an OpenAI reply that is still a
+# clarification request gets one automatic "proceed" turn.
 OPENAI_PROCEED_FOLLOWUP = (
     "There is no human available to answer questions — this is an automated pipeline. "
-    "Proceed NOW using the most reasonable defaults (consolidated financials, markdown output "
-    "in this response, the weights and rules already given) and deliver the complete final "
+    "Proceed NOW using the most reasonable defaults (consolidated financials, the output format "
+    "originally specified, the weights and rules already given) and deliver the complete final "
     "output exactly as originally requested. Do not ask any further questions."
 )
 
@@ -210,10 +200,10 @@ def _openai_chat(model_id, messages, **kwargs):
 
 def build_prompt(system_prompt, user_prompt, model_name):
     if model_name == "gemini":
-        return f"{system_prompt}\n\n{user_prompt}"
+        return f"{system_prompt}{NON_INTERACTIVE}\n\n{user_prompt}"
     elif model_name in ("openai", "gpt4o"):
         return [
-            {"role": "system", "content": system_prompt + OPENAI_NON_INTERACTIVE},
+            {"role": "system", "content": system_prompt + NON_INTERACTIVE},
             {"role": "user", "content": user_prompt},
         ]
     else:
@@ -251,7 +241,7 @@ def llm(system_prompt, user_prompt, model_name):
             response = claude_client.messages.create(
                 model=claude_model,
                 max_tokens=8096,
-                system=system_prompt,
+                system=system_prompt + NON_INTERACTIVE,
                 messages=[{"role": "user", "content": user_prompt}],
             )
             return response.content[0].text
@@ -308,7 +298,7 @@ def gemini_llm_kpi(system_prompt, user_prompt, company_name, model_name=None):
 
     grounding_tool = types.Tool(google_search=types.GoogleSearch())
     config = types.GenerateContentConfig(
-        tools=[grounding_tool], system_instruction=system_prompt
+        tools=[grounding_tool], system_instruction=system_prompt + NON_INTERACTIVE
     )
     contents = [
         types.Content(role="user", parts=[types.Part(text=user_prompt)])
@@ -344,7 +334,7 @@ def openai_llm_search(system_prompt, user_prompt, model_name="openai"):
         raise ValueError("OPENAI_API_KEY is not set.")
 
     model_id = GPT4O if model_name == "gpt4o" else OPENAI_MODEL
-    instructions = system_prompt + OPENAI_NON_INTERACTIVE
+    instructions = system_prompt + NON_INTERACTIVE
     tools = [{
         "type": "web_search",
         "search_context_size": "high",
@@ -405,8 +395,8 @@ FIX_OVERALL_SCORE = (
 )
 FIX_CREDIBILITY_SCORE = (
     "\n\n**CORRECTION (your previous attempt was unusable):** it was empty, asked a question, "
-    "or did not end with '**Final Credibility Score: X/100**'. Follow rules 7 and 8 (no explicit guidance at all "
-    "→ end with '**Final Credibility Score: N/A (no explicit guidance)**'), choose your own time-decay weights, "
+    "or did not end with '**Final Credibility Score: X/100**'. Follow rule 7, FINAL SCORE LINE (no explicit guidance at all "
+    "→ end with '**Final Credibility Score: N/A (no explicit guidance)**'), use the fixed time-decay weights from Step B, "
     "and deliver the complete analysis ending with that exact line."
 )
 
@@ -453,7 +443,7 @@ def walkthetalk_gemini_search(company_name, model_name, screener_url=None, annua
     grounding_tool = types.Tool(google_search=types.GoogleSearch())
     config = types.GenerateContentConfig(
         tools=[grounding_tool],
-        system_instruction=WEB_SEARCH_SYSTEM,
+        system_instruction=WEB_SEARCH_SYSTEM + NON_INTERACTIVE,
     )
     contents = [
         types.Content(role="user", parts=[types.Part(text=user_prompt_walkthetalk_search(
@@ -648,6 +638,9 @@ create_user_prompt_final            = _shared_prompts.create_user_prompt_final
 user_prompt_walkthetalk             = _shared_prompts.user_prompt_walkthetalk
 user_prompt_walkthetalk_search      = _shared_prompts.user_prompt_walkthetalk_search
 prompt_concall_score                = _shared_prompts.prompt_concall_score
+DEFAULT_SYSTEM_PROMPT_KPI_CLEAN     = _shared_prompts.DEFAULT_SYSTEM_PROMPT_KPI_CLEAN
+user_prompt_kpi_clean               = _shared_prompts.user_prompt_kpi_clean
+NON_INTERACTIVE                     = _shared_prompts.NON_INTERACTIVE
 
 
 DEFAULT_SYSTEM_PROMPT_SET_COMPARISON = """You are a portfolio comparison analyst. You are given a JSON list of companies that have ALREADY been independently scored by a separate financial-analysis pipeline (the same pipeline used for single-company analysis). Your job is to organize, rank, and comparatively narrate this pre-computed data. You do NOT recalculate, re-derive, adjust, average, or second-guess any score.
@@ -1205,14 +1198,9 @@ def run_company_pipeline(url, progress):
                     st.session_state.model_step4,
                 )
 
-            clean_system = (
-                "You are a precise financial data extractor. "
-                "Read the provided financial summary and output only the numerical values with their field names. "
-                "Exclude all fields with N/A, missing values, or descriptive wording. "
-                "Return the result strictly in JSON format with key-value pairs."
-            )
             kpi_values_clean = llm(
-                clean_system, f"The following is the financial data: {sector_kpis_ratios}", st.session_state.model_step4
+                DEFAULT_SYSTEM_PROMPT_KPI_CLEAN, user_prompt_kpi_clean(sector_kpis_ratios),
+                st.session_state.model_step4,
             )
 
             add_log(f"Step 5: final analysis for {company_name} ({st.session_state.model_step5})...")

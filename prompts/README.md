@@ -8,8 +8,9 @@ Central reference for every LLM prompt used across the monorepo. The sector and 
 
 | Folder | Files |
 |---|---|
+| `shared/` | `NON_INTERACTIVE` — appended to the system prompt of every LLM call (all providers, all apps) |
 | `sector/` | `DEFAULT_SYSTEM_PROMPT_SCREENER`, `DEFAULT_SYSTEM_PROMPT_SCORE`, `DEFAULT_SYSTEM_PROMPT_JSON`, `user_prompt_screener_sector`, `user_prompt_score`, `user_prompt_json` |
-| `individual/` | `DEFAULT_SYSTEM_PROMPT_SCREENER_IND`, `DEFAULT_SYSTEM_PROMPT_JSON_IND`, `DEFAULT_SYSTEM_PROMPT_KPI`, `DEFAULT_SYSTEM_PROMPT_KPI_CAL`, `DEFAULT_SYSTEM_PROMPT_GEMINI_SEARCH`, `DEFAULT_SYSTEM_PROMPT_FINAL`, `DEFAULT_SYSTEM_PROMPT_CONCALL_SCORE`, `user_prompt_screener_ind`, `create_user_json`, `user_prompts_kpi`, `user_prompts_kpi_cal`, `user_prompts_gemini_search`, `create_user_prompt_final`, `user_prompt_walkthetalk`, `user_prompt_walkthetalk_search`, `prompt_concall_score` |
+| `individual/` | `DEFAULT_SYSTEM_PROMPT_SCREENER_IND`, `DEFAULT_SYSTEM_PROMPT_JSON_IND`, `DEFAULT_SYSTEM_PROMPT_KPI`, `DEFAULT_SYSTEM_PROMPT_KPI_CAL`, `DEFAULT_SYSTEM_PROMPT_GEMINI_SEARCH`, `DEFAULT_SYSTEM_PROMPT_FINAL`, `DEFAULT_SYSTEM_PROMPT_CONCALL_SCORE`, `DEFAULT_SYSTEM_PROMPT_KPI_CLEAN`, `user_prompt_screener_ind`, `create_user_json`, `user_prompts_kpi`, `user_prompts_kpi_cal`, `user_prompts_gemini_search`, `user_prompt_kpi_clean`, `create_user_prompt_final`, `user_prompt_walkthetalk`, `user_prompt_walkthetalk_search`, `prompt_concall_score` |
 
 - `DEFAULT_SYSTEM_PROMPT_*.md` are sent verbatim. The other files are templates. The matching function fills `{placeholder}` tokens such as `{company_name}`, `{today}` and `{financial_summary}`. Keep every placeholder when you edit.
 - Files are read byte-for-byte, so leading and trailing newlines are part of the prompt.
@@ -43,10 +44,13 @@ Step 0  : Scrape URL (no LLM)
 Step 1  : LLM extracts financial text           → system: SCREENER_IND,   user: user_prompt_screener_ind()
 Step 2  : LLM converts text → structured JSON   → system: JSON_IND,       user: create_user_json()
 Step 3  : LLM selects sector KPIs/ratios        → system: KPI,            user: user_prompts_kpi()
-Step 4a : Gemini Search extracts KPI values     → system: GEMINI_SEARCH,  user: user_prompts_gemini_search()
-Step 4b : LLM calculates KPIs from JSON         → system: KPI_CAL,        user: user_prompts_kpi_cal()
+Step 4a : Web search extracts KPI values       → system: GEMINI_SEARCH,  user: user_prompts_gemini_search()
+          (OpenAI web_search by default; Google Search grounding for Gemini aliases)
+Step 4b : LLM calculates KPIs from JSON         → system: KPI_CAL,        user: user_prompts_kpi_cal()   (fallback)
+Step 4c : LLM cleans KPI output → JSON          → system: KPI_CLEAN,      user: user_prompt_kpi_clean()
 Step 5  : LLM final analysis + 0-100 score      → system: FINAL,          user: create_user_prompt_final()
-Step 6  : Gemini Search "Walk the Talk"         → (no system prompt — grounding only)  user: user_prompt_walkthetalk()
+Step 6  : Web search "Walk the Talk"            → system: search-analyst text in code,  user: user_prompt_walkthetalk_search()
+          (fallback, no search: user_prompt_walkthetalk() + synthesis disclaimer)
 Step 7  : LLM scores management credibility     → system: CONCALL_SCORE,  user: prompt_concall_score()
 ```
 
@@ -65,5 +69,6 @@ User:   _build_user_prompt() with RAG context injected
 - **Transcript RAG**: Edit `individual/transcript_scorer.py` — `SCORING_QUERIES` list and `_build_user_prompt()`.
 
 ## Critical Rules
-- Do NOT simplify regex patterns in score extraction (`individual_service.py` / `IndividualStockApp.py`).
-- Prompt text in `prompts.py` must stay in sync with Streamlit app defaults if the Streamlit apps are used standalone.
+- Do NOT simplify regex patterns in score extraction (`individual_service.py` / `Individualscoreapp.py`).
+- The pipeline runs unattended: no prompt may ask the user a question or offer options. `shared/NON_INTERACTIVE.md` enforces this on every call; keep new prompts consistent with it.
+- Run `/prompt-sync audit` after editing any prompt file.

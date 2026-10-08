@@ -1,0 +1,1 @@
+The following is the financial data: {kpi_values}

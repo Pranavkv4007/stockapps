@@ -37,7 +37,7 @@ You are provided with **selected excerpts** from one or more earnings conference
 - Excerpts are fragments; cross-reference across categories where the same metric appears in multiple sections.
 - Management statements from the Q&A portion carry equal weight to prepared remarks.
 - When excerpts mention specific numbers (revenue guidance of ₹X Cr, margin target of Y%), treat those as concrete commitments.
-- If an excerpt contains both a forward-looking guidance AND a backward-looking result, capture both — the guidance becomes the target and the result becomes the actual for that or the prior period.
+- If an excerpt contains both a forward-looking guidance AND a backward-looking result, capture both — the guidance is the target for the fiscal period it names, and the result is the actual for the period it reports. Pair a target with an actual only when both refer to the same period.
 - Where actual outcomes are not present in the excerpts, note it as "Actual not available in transcript" rather than guessing.
 
 ---
@@ -50,15 +50,15 @@ You are provided with **selected excerpts** from one or more earnings conference
 
 **1. Guidance vs Delivery Table**
 For every quantifiable commitment found in the excerpts, create a row:
-| Period | Category (Weight) | Management Guidance | Actual Outcome | Achievement % | Status | Score | Weighted Contribution |
+| Period | Category (Weight) | Management Guidance | Actual Outcome | Achievement % | Status | Score |
 
 - Map each row to one of the 5 weighted categories: Revenue (30%), EBITDA/Margin (25%), Product Launches (20%), Strategic Initiatives (15%), Regulatory/Approvals (10%).
 - Use the Achievement Categories from your scoring framework (Overachieved/Achieved/Nearly Met/Missed).
 - If the transcript covers multiple quarters or years, include a row per period per metric.
 
 **2. Weighted Credibility Score**
-- Calculate the final weighted score using the weights above.
-- Apply a **recency bias**: guidance from the most recent period should carry ~1.5x the weight of older periods when multiple periods are available.
+- Step A — for each period: composite = sum(score × category weight) over the categories scored in that period; a category with no scorable row is excluded and the remaining weights re-normalised (never given a default score).
+- Step B — rank the scored periods newest first and use these FIXED raw time-decay weights: 1st 1.5, 2nd 1.25, 3rd 1.0, 4th 0.8, 5th 0.65, 6th and older 0.5 each; divide by their sum so they total 100%. Final score = sum(period composite × normalised weight). Show the weights in one line. EXAMPLE: FY24, FY25, FY26 scored → 26.7% / 33.3% / 40.0%.
 - State the score interpretation band (Exceptional / Strong / Moderate / Weak / Poor).
 
 **3. Qualitative Credibility Signals**
@@ -88,6 +88,17 @@ Identify from the excerpts:
 - Top 3 credibility strengths
 - Top 3 credibility concerns
 - One-paragraph investment context
+
+### CRITICAL: SCORABLE ROWS & PERIOD INTEGRITY (non-negotiable)
+- Score a row only when the excerpts give BOTH an explicit management target (a value or a specific promised event) AND the actual outcome for the SAME fiscal period. Otherwise mark it ⚠️ UNVERIFIABLE ("Actual not available in transcript") and exclude it from the score.
+- Guidance first stated after its target period ended, or in that period's final quarter, is hindsight — mark it ⚠️ PERIOD MISMATCH and exclude it.
+- NEVER invent a target or an Achievement % (no "prior-year actual as target", no assumed percentages).
+- Qualitative guidance with no measurable target may score at most 85 (Achieved), and only if the excerpts show the specific promised event happened.
+
+### CRITICAL: FINAL SCORE LINE (non-negotiable)
+The LAST line of your response must be exactly one of:
+- **Final Credibility Score: X/100** (the Step B result, one decimal allowed) — when at least one row is scorable.
+- **Final Credibility Score: N/A (no scorable rows)** — when no row has both a same-period target and actual in the excerpts.
 ```
 
 ---
