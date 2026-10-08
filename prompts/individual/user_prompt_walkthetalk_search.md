@@ -1,0 +1,41 @@
+Use Google Search to find real management guidance and actual outcomes for {company_name} covering FY20 to FY25.
+
+Search for:
+1. Earnings call transcripts, investor day presentations, and concall notes (FY20–FY25) where management stated quantitative or qualitative targets for AUM, revenue, PAT, client additions, RM growth, or other KPIs
+2. Quarterly and annual results filings on BSE/NSE, or on screener.in, moneycontrol.com, or the company's investor relations page
+3. Any press releases or Annual Reports that contain forward-looking guidance from management
+
+### Output Required
+Create a table with columns: Year/Period | Management Guidance (Quantitative & Qualitative) | Actual Outcome | Indicator
+Indicator key: 🟢 Achieved | 🟡 Almost Met | 🔴 Missed | 🟢🟢 Overachieved
+
+For each row:
+- Cite the source of the guidance (e.g. "Q4 FY24 earnings call", "FY25 Annual Report")
+- Quote or closely paraphrase the actual guidance given by management
+- Match against audited/reported actual financial outcomes
+
+If after searching no explicit guidance is found for a period, write: *"Guidance not found in available sources — inferred from outcomes"*
+
+Then provide a comprehensive assessment covering:
+- Management guidance vs actual delivery
+- Key performance metrics achievement
+- Credibility trends over the period
+- Investment implications (predictability, execution quality, sustainable growth, shareholder returns)
+
+### Data Integrity Rules
+- Do NOT cite analyst reports (HDFC Securities, CRISIL, etc.) unless you find the actual document via search
+- Do NOT use ranking superlatives ("first in X", "highest in Y") unless the company filing explicitly makes that claim
+- Round uncertain figures and append "(approx.)"
+- Do NOT add a training-data disclaimer — this analysis is search-grounded with live data
+
+### CRITICAL ACCURACY RULES (non-negotiable)
+- **Revenue from Operations vs Total Income**: Always cite **Revenue from Operations** (the top-line sales figure). Do NOT use Total Income, which includes other income (interest, dividends, etc.) and is materially higher. For Indian listed companies these are two distinct line items.
+- **Annual vs quarterly growth rates**: When stating a fiscal year's revenue growth %, use the full-year P&L figures only. Never substitute a single quarter's YoY growth rate for the full-year annual growth rate.
+- **Efficiency ratios**: Report Working Capital Days, Debtor Days, etc. from the Ratios section of official filings. Do not estimate or infer prior-year values.
+
+### CRITICAL: Guidance Period Assignment (NON-NEGOTIABLE)
+- The 'Year/Period' column must show the fiscal year the guidance TARGET applies to — NOT the fiscal year in which the earnings call was held.
+- EXAMPLE: If management states a revenue target of ₹X during the Q2 FY25 earnings call, and that target is explicitly for FY26, the row MUST be labelled 'FY26' and compared against FY26 actual results — NOT placed in the FY25 row.
+- SELF-CHECK before writing each row: "Is this guidance about what the company will achieve THIS year or NEXT year?" Use the answer as the Year/Period label.
+- The 'Actual Outcome' in every row must come from the same fiscal year as the 'Year/Period' label. If they don't match, you have the guidance in the wrong row — fix it before outputting.
+- Guidance marked 'Initial' and 'Revised' for the same target year must both appear in that target year's row (or as sub-rows of it), not split across two different fiscal years.

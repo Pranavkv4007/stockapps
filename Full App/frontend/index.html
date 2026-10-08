@@ -191,32 +191,43 @@
                 <input type="text" x-model="sp_url" placeholder="https://www.screener.in/market/..." class="w-full mt-1 px-2 py-1.5 text-xs border dark:border-gray-600 rounded bg-gray-50 dark:bg-gray-700">
             </div>
             <div class="mb-2">
+                <label class="text-xs font-medium">Reset all models to</label>
+                <div class="flex gap-2 mt-1">
+                    <button @click="applyPreset('openai', 'sector')" class="flex-1 px-2 py-1 text-xs border dark:border-gray-600 rounded hover:bg-gray-100 dark:hover:bg-gray-700">All OpenAI</button>
+                    <button @click="applyPreset('gemini', 'sector')" class="flex-1 px-2 py-1 text-xs border dark:border-gray-600 rounded hover:bg-gray-100 dark:hover:bg-gray-700">All Gemini</button>
+                </div>
+            </div>
+            <div class="mb-2">
                 <label class="text-xs font-medium">Extraction Model</label>
                 <select x-model="sp_modelScreener" class="w-full mt-1 px-2 py-1 text-xs border dark:border-gray-600 rounded bg-white dark:bg-gray-700">
-                    <option value="gemini-pro">Gemini 2.5 Pro</option><option value="gemini-flash">Gemini 2.5 Flash</option><option value="gemini-flash-lite">Gemini 2.5 Flash Lite</option><option value="openai">OpenAI</option><option value="gpt4o">GPT-4o</option>
+                    <template x-for="opt in modelOptions" :key="opt.key"><option :value="opt.key" :selected="opt.key === sp_modelScreener" x-text="modelLabel(opt)"></option></template>
                 </select>
             </div>
             <div class="mb-2">
                 <label class="text-xs font-medium">Scoring Model</label>
                 <select x-model="sp_modelScore" class="w-full mt-1 px-2 py-1 text-xs border dark:border-gray-600 rounded bg-white dark:bg-gray-700">
-                    <option value="gemini-pro">Gemini 2.5 Pro</option><option value="gemini-flash">Gemini 2.5 Flash</option><option value="gemini-flash-lite">Gemini 2.5 Flash Lite</option><option value="openai">OpenAI</option><option value="gpt4o">GPT-4o</option>
+                    <template x-for="opt in modelOptions" :key="opt.key"><option :value="opt.key" :selected="opt.key === sp_modelScore" x-text="modelLabel(opt)"></option></template>
                 </select>
             </div>
             <div class="mb-3">
                 <label class="text-xs font-medium">JSON Model</label>
                 <select x-model="sp_modelJson" class="w-full mt-1 px-2 py-1 text-xs border dark:border-gray-600 rounded bg-white dark:bg-gray-700">
-                    <option value="gemini-pro">Gemini 2.5 Pro</option><option value="gemini-flash">Gemini 2.5 Flash</option><option value="gemini-flash-lite">Gemini 2.5 Flash Lite</option><option value="openai">OpenAI</option><option value="gpt4o">GPT-4o</option>
+                    <template x-for="opt in modelOptions" :key="opt.key"><option :value="opt.key" :selected="opt.key === sp_modelJson" x-text="modelLabel(opt)"></option></template>
                 </select>
+            </div>
+            <div class="mb-3">
+                <button @click="submitModels('sector')" :disabled="modelSubmitting" class="w-full px-2 py-1.5 bg-blue-600 text-white text-xs rounded hover:bg-blue-700 disabled:opacity-50" x-text="modelSubmitting ? 'Checking...' : 'Submit Models & Check API'"></button>
+                <p x-show="modelMsg.sector" x-text="modelMsg.sector" class="text-xs mt-1" :class="modelApplied.sector ? 'text-gray-500' : 'text-amber-600'"></p>
             </div>
             <div class="mb-3">
                 <h4 class="text-xs font-medium mb-1">API Status</h4>
                 <template x-for="(info, name) in sp_apiStatus" :key="name">
-                    <div class="flex items-center gap-1 text-xs mb-0.5">
+                    <div class="flex items-center gap-1 text-xs mb-0.5" :title="info.error || ''">
                         <span class="w-2 h-2 rounded-full" :class="info.ok ? 'bg-green-500' : 'bg-red-500'"></span>
                         <span x-text="name"></span>
                     </div>
                 </template>
-                <button @click="checkApiStatus()" class="text-xs text-excellent hover:underline mt-1">Refresh Status</button>
+                <button @click="checkApiStatus()" class="text-xs text-excellent hover:underline mt-1">Check All Models</button>
             </div>
             <div class="flex gap-2">
                 <button @click="startSectorPipeline()" :disabled="sp_running" class="flex-1 px-2 py-1.5 bg-excellent text-white text-xs rounded hover:bg-green-800 disabled:opacity-50">Run</button>
@@ -236,13 +247,30 @@
                     <input type="checkbox" x-model="ip_stepByStep"> Step-by-step mode
                 </label>
             </div>
+            <div class="mb-2">
+                <label class="text-xs font-medium">Reset all models to</label>
+                <div class="flex gap-2 mt-1">
+                    <button @click="applyPreset('openai', 'individual')" class="flex-1 px-2 py-1 text-xs border dark:border-gray-600 rounded hover:bg-gray-100 dark:hover:bg-gray-700">All OpenAI</button>
+                    <button @click="applyPreset('gemini', 'individual')" class="flex-1 px-2 py-1 text-xs border dark:border-gray-600 rounded hover:bg-gray-100 dark:hover:bg-gray-700">All Gemini</button>
+                </div>
+            </div>
             <div class="mb-3 space-y-1">
                 <template x-for="(label, idx) in ['Step 1: Extraction', 'Step 2: JSON', 'Step 3: KPIs', 'Step 4: KPI Values', 'Step 5: Analysis', 'Step 6: Walk Talk', 'Step 7: Concall']" :key="idx">
                     <div>
                         <label class="text-xs" x-text="label"></label>
                         <select x-model="ip_models['step' + (idx+1)]" class="w-full px-2 py-0.5 text-xs border dark:border-gray-600 rounded bg-white dark:bg-gray-700">
-                            <option value="gemini-pro">Gemini 2.5 Pro</option><option value="gemini-flash">Gemini 2.5 Flash</option><option value="gemini-flash-lite">Gemini 2.5 Flash Lite</option><option value="openai">OpenAI</option><option value="gpt4o">GPT-4o</option>
+                            <template x-for="opt in modelOptions" :key="opt.key"><option :value="opt.key" :selected="opt.key === ip_models['step' + (idx+1)]" x-text="modelLabel(opt)"></option></template>
                         </select>
+                    </div>
+                </template>
+            </div>
+            <div class="mb-3">
+                <button @click="submitModels('individual')" :disabled="modelSubmitting" class="w-full px-2 py-1.5 bg-blue-600 text-white text-xs rounded hover:bg-blue-700 disabled:opacity-50" x-text="modelSubmitting ? 'Checking...' : 'Submit Models & Check API'"></button>
+                <p x-show="modelMsg.individual" x-text="modelMsg.individual" class="text-xs mt-1" :class="modelApplied.individual ? 'text-gray-500' : 'text-amber-600'"></p>
+                <template x-for="(info, name) in sp_apiStatus" :key="name">
+                    <div class="flex items-center gap-1 text-xs mt-0.5" :title="info.error || ''">
+                        <span class="w-2 h-2 rounded-full" :class="info.ok ? 'bg-green-500' : 'bg-red-500'"></span>
+                        <span x-text="name"></span>
                     </div>
                 </template>
             </div>
@@ -1364,13 +1392,18 @@ function app() {
 
         // Sector Pipeline state
         sp_url: '',
-        sp_modelScreener: 'gemini-flash',
-        sp_modelScore: 'gemini-flash',
-        sp_modelJson: 'gemini-flash',
+        sp_modelScreener: 'gpt4o',
+        sp_modelScore: 'openai',
+        sp_modelJson: 'gpt4o',
         sp_promptTab: 'screener',
         sp_prompts: { screener: '', score: '', json: '' },
         sp_promptDefaults: { screener: '', score: '', json: '' },
         sp_apiStatus: {},
+        modelOptions: [],
+        modelPresets: {},
+        modelSubmitting: false,
+        modelApplied: { sector: false, individual: false },
+        modelMsg: { sector: '', individual: '' },
         sp_running: false,
         sp_runId: null,
         sp_phase: -1,
@@ -1399,7 +1432,7 @@ function app() {
         // Individual Pipeline state
         ip_url: '',
         ip_stepByStep: false,
-        ip_models: { step1: 'gemini-flash', step2: 'gemini-flash-lite', step3: 'gemini-flash', step4: 'gemini-flash', step5: 'gemini-pro', step6: 'gemini-pro', step7: 'gemini-flash' },
+        ip_models: { step1: 'gpt4o', step2: 'gpt4o', step3: 'openai', step4: 'openai', step5: 'openai', step6: 'openai', step7: 'openai' },
         ip_promptTab: 'screener',
         ip_prompts: { screener: '', json: '', kpi: '', kpi_cal: '', gemini_search: '', final: '', concall_score: '' },
         ip_promptDefaults: { screener: '', json: '', kpi: '', kpi_cal: '', gemini_search: '', final: '', concall_score: '' },
@@ -1649,8 +1682,71 @@ function app() {
         },
 
         // ── Pipeline: API Status ──
-        async checkApiStatus() {
-            const res = await this.fetchJSON('/api/pipeline/api-status');
+        async loadModelOptions() {
+            const res = await this.fetchJSON('/api/pipeline/models');
+            if (res?.options) this.modelOptions = res.options;
+            const pre = await this.fetchJSON('/api/pipeline/models/presets');
+            if (pre?.presets) this.modelPresets = pre.presets;
+            // Restore a selection submitted earlier in this server session; otherwise keep current defaults
+            const active = await this.fetchJSON('/api/pipeline/models/active');
+            if (active?.sector) {
+                this.sp_modelScreener = active.sector.model_screener ?? this.sp_modelScreener;
+                this.sp_modelScore = active.sector.model_score ?? this.sp_modelScore;
+                this.sp_modelJson = active.sector.model_json ?? this.sp_modelJson;
+                this.modelApplied.sector = true;
+                this.modelMsg.sector = 'Applied ✓ (restored)';
+            }
+            if (active?.individual) {
+                this.ip_models = { ...this.ip_models, ...active.individual };
+                this.modelApplied.individual = true;
+                this.modelMsg.individual = 'Applied ✓ (restored)';
+            }
+        },
+
+        applyPreset(provider, group) {
+            const p = this.modelPresets[provider]?.[group];
+            if (!p) { this.modelMsg[group] = 'Model presets not loaded'; return; }
+            if (group === 'sector') {
+                this.sp_modelScreener = p.model_screener;
+                this.sp_modelScore = p.model_score;
+                this.sp_modelJson = p.model_json;
+            } else {
+                this.ip_models = { ...p };
+            }
+            this.modelApplied[group] = false;
+            this.modelMsg[group] = 'Preset loaded — click Submit to apply';
+        },
+
+        async submitModels(group) {
+            const selection = group === 'sector'
+                ? { model_screener: this.sp_modelScreener, model_score: this.sp_modelScore, model_json: this.sp_modelJson }
+                : { ...this.ip_models };
+            this.modelSubmitting = true;
+            this.modelMsg[group] = '';
+            try {
+                const resp = await fetch('/api/pipeline/models/active', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ [group]: selection }),
+                });
+                const data = await resp.json();
+                if (!resp.ok) { this.modelMsg[group] = data.error || 'Failed to apply models'; return; }
+                this.modelApplied[group] = true;
+                const keys = [...new Set(Object.values(selection))].join(',');
+                await this.checkApiStatus(keys);
+                const failed = Object.values(this.sp_apiStatus).filter(s => !s.ok).length;
+                this.modelMsg[group] = failed ? `Applied — ${failed} model(s) failed API check` : 'Applied ✓ — all API checks passed';
+            } finally {
+                this.modelSubmitting = false;
+            }
+        },
+
+        modelLabel(opt) {
+            return `${opt.key} (${opt.id})`;
+        },
+
+        async checkApiStatus(models) {
+            const qs = models ? `?models=${encodeURIComponent(models)}` : '';
+            const res = await this.fetchJSON('/api/pipeline/api-status' + qs);
             if (res?.models) this.sp_apiStatus = res.models;
         },
 
@@ -1895,6 +1991,12 @@ function app() {
         // Init
         async init() {
             window.addEventListener('keydown', (e) => this.handleKeyboard(e));
+            this.loadModelOptions().then(() => {
+                // Any change after Submit means the server-side selection is stale
+                const dirty = (group) => { if (this.modelApplied[group]) { this.modelApplied[group] = false; this.modelMsg[group] = 'Changed — click Submit to apply'; } };
+                ['sp_modelScreener', 'sp_modelScore', 'sp_modelJson'].forEach(k => this.$watch(k, () => dirty('sector')));
+                this.$watch('ip_models', () => dirty('individual'));
+            });
             await Promise.all([this.loadSectorData(), this.loadIndividualData()]);
             this.loading.dashboard = false;
             // Load default prompts for pipelines

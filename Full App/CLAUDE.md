@@ -30,7 +30,7 @@ Full App/
 │       ├── individual_service.py  # Score extraction, signal/tier logic (ported from Individualscoreapp.py)
 │       ├── llm_service.py         # OpenAI/Gemini client singletons, llm() dispatcher, JSON cleaning
 │       ├── scraper_service.py     # Website class (BS4), sector/company link extraction from screener.in
-│       ├── prompts.py             # ALL system/user prompts for both pipelines (exact copies from originals)
+│       ├── prompts.py             # Loads ALL system/user prompts from ../prompts/{sector,individual}/<NAME>.md
 │       ├── pipeline_manager.py    # In-memory run tracking, SSE event queues, singleton PipelineManager
 │       ├── sector_pipeline.py     # 8-phase sector pipeline (async, pushes SSE events)
 │       └── individual_pipeline.py # 8-step individual pipeline (async, step-by-step or full run)
@@ -76,7 +76,7 @@ Modules: Dashboard, Sector Screener, Individual Stocks, Pipeline Runner
 - **FastAPI serves frontend** via `StaticFiles` mount — single port, no separate frontend server
 - **Module-level caching** in routers (lazy-loaded DataFrames, refreshable via POST /refresh)
 - **Pipeline runs** tracked in-memory by singleton `PipelineManager` with async event queues for SSE
-- **Prompts are centralized** in `prompts.py` — all system/user prompts for both pipelines in one file
+- **Prompt text lives in files.** Each prompt is in `prompts/sector/` or `prompts/individual/` at the repo root, in a file named after its constant or function. `prompts.py` loads the system prompts and renders the `{placeholder}` user templates.
 - **LLM abstraction** in `llm_service.py` — `llm(system, user, model_name)` dispatches to OpenAI/Gemini
 
 ## Data Paths (from config.py)
@@ -91,4 +91,4 @@ Modules: Dashboard, Sector Screener, Individual Stocks, Pipeline Runner
 - Regex patterns in `individual_service.py` (score extraction)
 - `floor(max/10)*10` filtering in `sector_service.py` (CSV combiner)
 - Signal classification thresholds in `individual_service.py`
-- Prompt text in `prompts.py` (exact copies from original Streamlit apps)
+- Prompt text in `prompts/sector|individual/*.md` without updating the Streamlit copies too (`/prompt-sync audit` must pass)

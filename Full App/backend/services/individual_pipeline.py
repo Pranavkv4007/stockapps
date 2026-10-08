@@ -10,8 +10,10 @@ import asyncio
 from backend.config import SECTOR_DIR, INDIVIDUAL_DIR
 from backend.services.pipeline_manager import PipelineManager
 from backend.services.llm_service import (
-    llm, gemini_llm_kpi, clean_and_parse_json, clean_text_for_llm,
-    resolve_gemini_model_id,
+    llm, web_search_llm, openai_llm_search, OPENAI_SEARCH_ALIASES,
+    llm_checked, llm_structured_json, has_overall_score, has_credibility_score, is_complete_search_output,
+    FIX_OVERALL_SCORE, FIX_CREDIBILITY_SCORE, FIX_WALKTHETALK,
+    clean_and_parse_json, clean_text_for_llm, resolve_gemini_model_id,
 )
 from backend.services.scraper_service import Website, get_subsector_details, get_sector_names
 from backend.services import prompts
@@ -64,13 +66,16 @@ async def run_individual_pipeline(
     custom_prompts = custom_prompts or {}
 
     # Model selections per step
-    m1 = models.get("step1", "gemini-flash")
-    m2 = models.get("step2", "gemini-flash-lite")
-    m3 = models.get("step3", "gemini-flash")
-    m4 = models.get("step4", "gemini-flash")
-    m5 = models.get("step5", "gemini-pro")
-    m6 = models.get("step6", "gemini-pro")
-    m7 = models.get("step7", "gemini-flash")
+    # Steps 4, 6 are search-grounded: openai/gpt4o aliases use OpenAI web search,
+    # gemini aliases use Google Search grounding.
+    # gpt4o alias for extraction/formatting, openai alias for reasoning/scoring.
+    m1 = models.get("step1", "gpt4o")
+    m2 = models.get("step2", "gpt4o")
+    m3 = models.get("step3", "openai")
+    m4 = models.get("step4", "openai")  # Web search (gpt-5-mini)
+    m5 = models.get("step5", "openai")
+    m6 = models.get("step6", "openai")  # Walk the talk (web search, gpt-5-mini)
+    m7 = models.get("step7", "openai")
 
     # Custom prompts with defaults
     sp_screener = custom_prompts.get("screener", prompts.DEFAULT_SYSTEM_PROMPT_SCREENER_IND)
@@ -99,6 +104,8 @@ async def run_individual_pipeline(
     r.setdefault("result_final_analysis", None)
     r.setdefault("result_walkthetalk", None)
     r.setdefault("concall_source", "llm_synthesis")
+    r.setdefault("screener_url", "")
+    r.setdefault("annual_actuals", None)
     r.setdefault("result_concall_score", None)
 
     steps_to_run = [step_only] if step_only is not None else list(range(8))
@@ -215,6 +222,9 @@ async def _step_0(run_id, url, r, log):
 
     site = await asyncio.to_thread(Website, url)
     r["site_text"] = site.get_financial_text()
+    r["screener_url"] = url
+    r["annual_actuals"] = prompts.annual_actuals_table(site.body)
+    log("Annual actuals parsed from Screener P&L." if r["annual_actuals"] else "WARNING: could not parse annual P&L table from Screener page.")
     r["company_name"] = site.get_company_name()
     log(f"Company: {r['company_name']}")
 
@@ -268,7 +278,7 @@ async def _step_2(run_id, r, log, sp_json, model):
     """Convert to structured JSON."""
     log(f"Converting to JSON ({model})...")
     result = await asyncio.to_thread(
-        llm, sp_json, prompts.create_user_json(r["result_financial_text"]), model
+        llm_structured_json, sp_json, prompts.create_user_json(r["result_financial_text"]), model
     )
     parsed = clean_and_parse_json(result)
     if parsed is None:
@@ -290,19 +300,19 @@ async def _step_3(run_id, r, log, sp_kpi, model):
 
 
 async def _step_4(run_id, r, log, sp_gemini_search, sp_kpi_cal, model):
-    """Extract KPI values via Gemini Search (fallback to calculation)."""
+    """Extract KPI values via web search (OpenAI or Gemini; fallback to calculation)."""
     company_name = r["company_name"]
     kpi_json = r["result_kpi_json"]
 
     try:
-        log("Trying Gemini Search for KPI values...")
+        log(f"Trying web search ({model}) for KPI values...")
         up = prompts.user_prompts_gemini_search(company_name, kpi_json)
         sector_kpis_ratios = await asyncio.to_thread(
-            gemini_llm_kpi, sp_gemini_search, up, company_name, model
+            web_search_llm, sp_gemini_search, up, company_name, model
         )
-        log("Gemini Search successful.")
+        log("Web search successful.")
     except Exception as e:
-        log(f"Gemini Search failed: {e}. Falling back to calculation...")
+        log(f"Web search failed: {e}. Falling back to calculation...")
         up = prompts.user_prompts_kpi_cal(r["result_financial_json"], kpi_json)
         sector_kpis_ratios = await asyncio.to_thread(llm, sp_kpi_cal, up, model)
 
@@ -330,7 +340,11 @@ async def _step_5(run_id, r, log, sp_final, model):
         r["company_name"], r["sector_name"], r["sub_sector"],
         r["result_financial_json"], r["result_kpi_values_clean"],
     )
-    result = await asyncio.to_thread(llm, sp_final, up, model)
+    result = await asyncio.to_thread(
+        llm_checked, sp_final, up, model, has_overall_score, FIX_OVERALL_SCORE
+    )
+    if not has_overall_score(result):
+        log("WARNING: final analysis still has no OVERALL SCORE line after retry.")
     r["result_final_analysis"] = result
 
     file_name = r["company_name"] + ".txt"
@@ -352,54 +366,36 @@ _SYNTHESIS_DISCLAIMER = (
 
 
 async def _step_6(run_id, r, log, model):
-    """Walk the Talk via Gemini Search (fallback to LLM synthesis)."""
+    """Walk the Talk via web search — OpenAI or Gemini (fallback to LLM synthesis)."""
     company_name = r["company_name"]
+    search_system = (
+        "You are a financial research analyst with live web search access. "
+        "Your job is to search for actual earnings call transcripts, investor presentations, "
+        "and official financial filings to find real management guidance and outcomes. "
+        "Always prefer data you find via search over anything in your training data. "
+        "Do not add training-data disclaimers — you are search-grounded."
+    )
 
     try:
-        from google.genai import types
-        from backend.services.llm_service import get_gemini_client
-
-        gemini_client = get_gemini_client()
-        if gemini_client is None:
-            raise ValueError("GOOGLE_API_KEY not set")
-
-        model_id = resolve_gemini_model_id(model)
-        grounding_tool = types.Tool(google_search=types.GoogleSearch())
-        config = types.GenerateContentConfig(
-            tools=[grounding_tool],
-            system_instruction=(
-                "You are a financial research analyst with live web search access. "
-                "Your job is to search for actual earnings call transcripts, investor presentations, "
-                "and official financial filings to find real management guidance and outcomes. "
-                "Always prefer data you find via search over anything in your training data. "
-                "Do not add training-data disclaimers — you are search-grounded."
-            ),
-        )
-        contents = [
-            types.Content(
-                role="user",
-                parts=[types.Part(text=prompts.user_prompt_walkthetalk_search(company_name))],
+        if model in OPENAI_SEARCH_ALIASES:
+            result = await asyncio.to_thread(
+                openai_llm_search, search_system,
+                prompts.user_prompt_walkthetalk_search(
+                    company_name, r.get("screener_url"), r.get("annual_actuals")
+                ), model,
             )
-        ]
-
-        def _do_search():
-            return gemini_client.models.generate_content(
-                model=model_id,
-                contents=contents,
-                config=config,
-            )
-
-        response = await asyncio.to_thread(_do_search)
-        r["result_walkthetalk"] = response.text
-        r["concall_source"] = "gemini_search"
-        log("Gemini Search Walk the Talk successful (search-grounded).")
+            r["result_walkthetalk"] = result
+            r["concall_source"] = "openai_search"
+            log("OpenAI web search Walk the Talk successful (search-grounded).")
+        else:
+            await _step_6_gemini(r, log, model, search_system)
     except Exception as e:
-        log(f"Gemini Search failed: {e}. Falling back to LLM synthesis (not grounded).")
+        log(f"Web search failed: {e}. Falling back to LLM synthesis (not grounded).")
         result = await asyncio.to_thread(
-            llm,
+            llm_checked,
             "You are a specialized financial data analyst.",
-            prompts.user_prompt_walkthetalk(company_name),
-            model,
+            prompts.user_prompt_walkthetalk(company_name, r.get("screener_url"), r.get("annual_actuals")),
+            model, is_complete_search_output, FIX_WALKTHETALK,
         )
         r["result_walkthetalk"] = _SYNTHESIS_DISCLAIMER + result
         r["concall_source"] = "llm_synthesis"
@@ -411,6 +407,43 @@ async def _step_6(run_id, r, log, model):
         f.write(r["result_walkthetalk"])
     log(f"Saved Walk the Talk to: {full_path} [source: {r['concall_source']}]")
     return True
+
+
+async def _step_6_gemini(r, log, model, search_system):
+    """Walk the Talk via Gemini Google Search grounding."""
+    from google.genai import types
+    from backend.services.llm_service import get_gemini_client
+
+    gemini_client = get_gemini_client()
+    if gemini_client is None:
+        raise ValueError("GOOGLE_API_KEY not set")
+
+    model_id = resolve_gemini_model_id(model)
+    grounding_tool = types.Tool(google_search=types.GoogleSearch())
+    config = types.GenerateContentConfig(
+        tools=[grounding_tool],
+        system_instruction=search_system,
+    )
+    contents = [
+        types.Content(
+            role="user",
+            parts=[types.Part(text=prompts.user_prompt_walkthetalk_search(
+                r["company_name"], r.get("screener_url"), r.get("annual_actuals")
+            ))],
+        )
+    ]
+
+    def _do_search():
+        return gemini_client.models.generate_content(
+            model=model_id,
+            contents=contents,
+            config=config,
+        )
+
+    response = await asyncio.to_thread(_do_search)
+    r["result_walkthetalk"] = response.text
+    r["concall_source"] = "gemini_search"
+    log("Gemini Search Walk the Talk successful (search-grounded).")
 
 
 async def _step_7(run_id, r, log, sp_concall_score, model):
@@ -426,7 +459,11 @@ async def _step_7(run_id, r, log, sp_concall_score, model):
     concall_text = clean_text_for_llm(r["result_walkthetalk"])
     data_source = r.get("concall_source", "llm_synthesis")
     up = prompts.prompt_concall_score(company_name, concall_text, data_source)
-    result = await asyncio.to_thread(llm, sp_concall_score, up, model)
+    result = await asyncio.to_thread(
+        llm_checked, sp_concall_score, up, model, has_credibility_score, FIX_CREDIBILITY_SCORE
+    )
+    if not has_credibility_score(result):
+        log("WARNING: concall score still has no 'Final Credibility Score: X/100' line after retry.")
     r["result_concall_score"] = result
 
     file_name = company_name + "_concall_score.txt"

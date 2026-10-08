@@ -93,6 +93,10 @@ def extract_credibility_score(file_path):
         with open(file_path, "r", encoding="utf-8") as f:
             content = f.read()
 
+        # Step 7 rule 8: explicit "Final Credibility Score: N/A" = no explicit guidance -> no score
+        if re.search(r"final\s+credibility\s+score:?\**\s*N/A", content, re.IGNORECASE):
+            return None
+
         patterns = [
             # "credibility score: 55 / 100" or "credibility score: 55/100"
             r"credibility score[:\s*|]+\*{0,2}\s*(?:dYY.|dYY.|dY..?)?\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*/\s*100",
@@ -100,6 +104,8 @@ def extract_credibility_score(file_path):
             r"credibility score[:\s*|]+\*{0,2}\s*(?:dYY.|dYY.|dY..?)?\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*(?:\(|$|\s)",
             # Table format with pipes: "| **55 (Moderate)**"
             r"\|\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*(?:\(|\|)",
+            # Parenthetical qualifier (OpenAI): "credibility score (FY20–FY25, time-decay adjusted): 84.3 / 100"
+            r"credibility score\s*\([^)\n]{0,120}\)\s*[:=\-–—]?\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*/\s*100",
         ]
 
         for pattern in patterns:

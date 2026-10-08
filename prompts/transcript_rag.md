@@ -2,7 +2,7 @@
 
 Used in `individual/transcript_scorer.py`. Provides RAG-based (Retrieval-Augmented Generation) credibility scoring from uploaded earnings call transcripts (.txt / .pdf).
 
-**System prompt:** Reuses `DEFAULT_SYSTEM_PROMPT_CONCALL_SCORE` from `individual_pipeline.md` (Step 7). See that file for the full text.
+**System prompt:** Reuses `DEFAULT_SYSTEM_PROMPT_CONCALL_SCORE` (Step 7 of the individual pipeline). Its full text is in `prompts/individual/DEFAULT_SYSTEM_PROMPT_CONCALL_SCORE.md`, the same file the pipeline loads.
 
 ---
 

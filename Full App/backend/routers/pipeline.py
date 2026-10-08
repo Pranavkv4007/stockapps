@@ -15,6 +15,7 @@ from backend.services.sector_pipeline import run_sector_pipeline
 from backend.services.individual_pipeline import run_individual_pipeline
 from backend.services.llm_service import check_api_status
 from backend.services import prompts
+from backend.config import MODEL_OPTIONS, MODEL_IDS
 
 router = APIRouter(prefix="/api/pipeline", tags=["pipeline"])
 mgr = PipelineManager()
@@ -37,9 +38,9 @@ def _sanitize(obj):
 
 class SectorStartRequest(BaseModel):
     url: str
-    model_screener: str = "gemini-flash"
-    model_score: str = "gemini-flash"
-    model_json: str = "gemini-flash"
+    model_screener: str = "gpt4o"
+    model_score: str = "openai"
+    model_json: str = "gpt4o"
     sp_screener: Optional[str] = None
     sp_score: Optional[str] = None
     sp_json: Optional[str] = None
@@ -69,13 +70,17 @@ class CacheDecisionRequest(BaseModel):
 async def start_sector_pipeline(req: SectorStartRequest, background_tasks: BackgroundTasks):
     """Start sector pipeline, return run_id."""
     run = mgr.create_run("sector")
+    # Fields omitted from the request fall back to the applied UI selection, then the defaults
+    active = _active_models["sector"] or {}
+    m = {f: getattr(req, f) if f in req.model_fields_set else active.get(f, getattr(req, f))
+         for f in ("model_screener", "model_score", "model_json")}
     background_tasks.add_task(
         run_sector_pipeline,
         run.run_id,
         req.url,
-        req.model_screener,
-        req.model_score,
-        req.model_json,
+        m["model_screener"],
+        m["model_score"],
+        m["model_json"],
         req.sp_screener,
         req.sp_score,
         req.sp_json,
@@ -93,7 +98,7 @@ async def start_individual_pipeline(req: IndividualStartRequest, background_task
         run_individual_pipeline,
         run.run_id,
         req.url,
-        req.models,
+        req.models or _active_models["individual"],
         req.custom_prompts,
     )
     return {"run_id": run.run_id, "status": "started"}
@@ -117,7 +122,7 @@ async def run_individual_step(req: IndividualStepRequest, background_tasks: Back
         run_individual_pipeline,
         actual_run.run_id,
         req.url or "",
-        req.models,
+        req.models or _active_models["individual"],
         req.custom_prompts,
         step_only=req.step,
     )
@@ -215,10 +220,70 @@ async def list_runs():
 # ── API Status ──
 
 @router.get("/api-status")
-async def api_status():
-    """Check API key connectivity for all models."""
-    results = await asyncio.to_thread(check_api_status)
+async def api_status(models: Optional[str] = None):
+    """Check API key connectivity. `models` = comma-separated aliases to test (default: all)."""
+    keys = [m.strip() for m in models.split(",") if m.strip()] if models else None
+    results = await asyncio.to_thread(check_api_status, keys)
     return {"models": results}
+
+
+@router.get("/models")
+async def model_options():
+    """Selectable model aliases and their IDs, from models.json."""
+    return {"options": [{"key": k, "id": MODEL_IDS.get(k, k)} for k in MODEL_OPTIONS]}
+
+
+# ── Model presets & applied selection ──
+# Best-suited alias per step for each provider. Extraction/formatting steps get the
+# cheaper/faster model; reasoning, scoring and search-grounded steps get the stronger one.
+# The OpenAI preset equals the pipelines' existing defaults.
+MODEL_PRESETS = {
+    "openai": {
+        "sector": {"model_screener": "gpt4o", "model_score": "openai", "model_json": "gpt4o"},
+        "individual": {"step1": "gpt4o", "step2": "gpt4o", "step3": "openai", "step4": "openai",
+                       "step5": "openai", "step6": "openai", "step7": "openai"},
+    },
+    "gemini": {
+        "sector": {"model_screener": "gemini-flash", "model_score": "gemini-pro", "model_json": "gemini-flash"},
+        "individual": {"step1": "gemini-flash", "step2": "gemini-flash", "step3": "gemini-flash", "step4": "gemini-flash",
+                       "step5": "gemini-pro", "step6": "gemini-pro", "step7": "gemini-pro"},
+    },
+}
+
+# Last selection submitted from the UI (in-memory; resets on server restart)
+_active_models = {"sector": None, "individual": None}
+
+
+class ActiveModelsRequest(BaseModel):
+    sector: Optional[dict] = None
+    individual: Optional[dict] = None
+
+
+@router.get("/models/presets")
+async def model_presets():
+    """Per-step provider presets."""
+    return {"presets": MODEL_PRESETS}
+
+
+@router.get("/models/active")
+async def get_active_models():
+    """Model selection last applied from the UI (null until submitted)."""
+    return _active_models
+
+
+@router.post("/models/active")
+async def set_active_models(req: ActiveModelsRequest):
+    """Apply a model selection; unknown aliases are rejected."""
+    valid = set(MODEL_OPTIONS)
+    for group in (req.sector, req.individual):
+        bad = [v for v in (group or {}).values() if v not in valid]
+        if bad:
+            return JSONResponse(status_code=400, content={"error": f"Unknown model alias(es): {', '.join(bad)}"})
+    if req.sector is not None:
+        _active_models["sector"] = req.sector
+    if req.individual is not None:
+        _active_models["individual"] = req.individual
+    return _active_models
 
 
 # ── Default Prompts ──

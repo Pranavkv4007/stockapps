@@ -7,7 +7,7 @@ import os
 import re
 import json
 
-from backend.config import OPENAI_MODEL, GPT4O, GEMINI_MODEL, CLAUDE_HAIKU, CLAUDE_SONNET, CLAUDE_OPUS, GEMINI_FLASH_LITE, GEMINI_FLASH, GEMINI_PRO
+from backend.config import OPENAI_MODEL, GPT4O, GEMINI_MODEL, CLAUDE_HAIKU, CLAUDE_SONNET, CLAUDE_OPUS, GEMINI_FLASH_LITE, GEMINI_FLASH, GEMINI_PRO, MODEL_IDS
 
 # Lazy singletons
 _openai_client = None
@@ -48,6 +48,68 @@ def get_claude_client():
     return _claude_client
 
 
+# ── OpenAI non-interactive guard ─────────────────────────────────────────────
+# gpt-5-family models behave like chat assistants: they ask clarifying questions
+# ("Standalone or consolidated? Once you confirm I will...") or end with
+# "If you want, I can...". In a batch pipeline nobody answers, so the question
+# itself gets saved as the analysis. Every OpenAI call gets this directive, and a
+# reply that is still a clarification request gets one automatic "proceed" turn.
+OPENAI_NON_INTERACTIVE = (
+    "\n\n**EXECUTION MODE — AUTOMATED BATCH PIPELINE (non-negotiable)**\n"
+    "There is no human in this loop: any question you ask will never be answered and the "
+    "output will be saved as-is. Complete the ENTIRE task in this single response. "
+    "Do NOT ask clarifying questions, request confirmation, present options to choose from, "
+    "or stop partway. Where something is ambiguous, pick the most reasonable default "
+    "(consolidated financials, markdown tables in this response, the weights/rules given in "
+    "the prompt), state the assumption in one line, and proceed. "
+    "Do NOT end with offers of follow-up work (\"If you want, I can...\", \"Would you like...\")."
+)
+
+OPENAI_PROCEED_FOLLOWUP = (
+    "There is no human available to answer questions — this is an automated pipeline. "
+    "Proceed NOW using the most reasonable defaults (consolidated financials, markdown output "
+    "in this response, the weights and rules already given) and deliver the complete final "
+    "output exactly as originally requested. Do not ask any further questions."
+)
+
+_CLARIFICATION_RE = re.compile(
+    r"once you confirm|before I (?:run|proceed|start|begin)|I can proceed once|"
+    r"please (?:reply|confirm|authori[sz]e)|would you like me to|which would you prefer|"
+    r"I'?ll proceed and produce|which of (?:those|these|the \w+) would you like",
+    re.IGNORECASE,
+)
+_MD_TABLE_RE = re.compile(r"\|\s*:?-{3,}")
+
+
+def is_clarification_request(text) -> bool:
+    """True if an LLM reply is asking the user something instead of doing the task."""
+    return bool(text) and bool(_CLARIFICATION_RE.search(text))
+
+
+def _openai_chat(model_id, messages, **kwargs):
+    """chat.completions with one automatic 'proceed' turn if the model asks questions."""
+    openai_client = get_openai_client()
+    if openai_client is None:
+        raise ValueError("OPENAI_API_KEY is not set.")
+    response = openai_client.chat.completions.create(model=model_id, messages=messages, **kwargs)
+    text = response.choices[0].message.content
+    if not (text or "").strip():
+        # Reasoning models occasionally return an empty message — ask again once.
+        response = openai_client.chat.completions.create(model=model_id, messages=messages, **kwargs)
+        text = response.choices[0].message.content
+    if is_clarification_request(text):
+        response = openai_client.chat.completions.create(
+            model=model_id,
+            messages=messages + [
+                {"role": "assistant", "content": text},
+                {"role": "user", "content": OPENAI_PROCEED_FOLLOWUP},
+            ],
+            **kwargs,
+        )
+        text = response.choices[0].message.content
+    return text
+
+
 def resolve_gemini_model_id(model_name: str) -> str:
     """Resolve a model alias to its actual Gemini model ID."""
     return (
@@ -63,7 +125,7 @@ def build_prompt(system_prompt, user_prompt, model_name):
         return f"{system_prompt}\n\n{user_prompt}"
     elif model_name in ("openai", "gpt4o"):
         return [
-            {"role": "system", "content": system_prompt},
+            {"role": "system", "content": system_prompt + OPENAI_NON_INTERACTIVE},
             {"role": "user", "content": user_prompt},
         ]
     return None
@@ -88,23 +150,11 @@ def llm(system_prompt, user_prompt, model_name):
             )
             return response.candidates[0].content.parts[0].text
         case "openai":
-            openai_client = get_openai_client()
-            if openai_client is None:
-                raise ValueError("OPENAI_API_KEY is not set.")
             prompts = build_prompt(system_prompt, user_prompt, "openai")
-            response = openai_client.chat.completions.create(
-                model=OPENAI_MODEL, messages=prompts
-            )
-            return response.choices[0].message.content
+            return _openai_chat(OPENAI_MODEL, prompts)
         case "gpt4o":
-            openai_client = get_openai_client()
-            if openai_client is None:
-                raise ValueError("OPENAI_API_KEY is not set.")
             prompts = build_prompt(system_prompt, user_prompt, "openai")
-            response = openai_client.chat.completions.create(
-                model=GPT4O, messages=prompts
-            )
-            return response.choices[0].message.content
+            return _openai_chat(GPT4O, prompts)
         case "claude-haiku" | "claude-sonnet" | "claude-opus":
             claude_client = get_claude_client()
             if claude_client is None:
@@ -153,15 +203,11 @@ def llm_json(system_prompt, user_prompt, model_name="gemini-flash"):
         if openai_client is None:
             raise ValueError("OPENAI_API_KEY is not set.")
         model_id = GPT4O if model_name == "gpt4o" else OPENAI_MODEL
-        response = openai_client.chat.completions.create(
-            model=model_id,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
+        return _openai_chat(
+            model_id,
+            build_prompt(system_prompt, user_prompt, "openai"),
             response_format={"type": "json_object"},
         )
-        return response.choices[0].message.content
 
 
 def gemini_llm_kpi(system_prompt, user_prompt, company_name, model_name=None):
@@ -185,6 +231,124 @@ def gemini_llm_kpi(system_prompt, user_prompt, company_name, model_name=None):
         model=model_id, contents=contents, config=config
     )
     return response.text
+
+
+OPENAI_SEARCH_ALIASES = ("openai", "gpt4o")
+
+
+def openai_llm_search(system_prompt, user_prompt, model_name="openai"):
+    """OpenAI Responses API with the built-in web_search tool.
+
+    The first turn is forced to search (tool_choice="required") with India-located,
+    high-context results. If the reply is a question, is empty, or lacks the markdown
+    table every search step requires, one follow-up turn on the same response chain
+    asks for the finished output. Still unusable -> ValueError, so the caller's
+    fallback (KPI calculation / LLM synthesis) runs instead of saving junk.
+    """
+    openai_client = get_openai_client()
+    if openai_client is None:
+        raise ValueError("OPENAI_API_KEY is not set.")
+
+    model_id = GPT4O if model_name == "gpt4o" else OPENAI_MODEL
+    instructions = system_prompt + OPENAI_NON_INTERACTIVE
+    tools = [{
+        "type": "web_search",
+        "search_context_size": "high",
+        "user_location": {"type": "approximate", "country": "IN"},
+    }]
+    response = openai_client.responses.create(
+        model=model_id,
+        instructions=instructions,
+        input=user_prompt,
+        tools=tools,
+        tool_choice="required",
+    )
+    searched = any(item.type == "web_search_call" for item in response.output)
+    text = response.output_text or ""
+    if not is_complete_search_output(text):
+        response = openai_client.responses.create(
+            model=model_id,
+            instructions=instructions,
+            previous_response_id=response.id,
+            input=OPENAI_PROCEED_FOLLOWUP + " The output MUST include the markdown table(s) specified in the original request.",
+            tools=tools,
+        )
+        searched = searched or any(item.type == "web_search_call" for item in response.output)
+        text = response.output_text or ""
+    if not searched:
+        raise ValueError("OpenAI response did not perform a web search (not grounded).")
+    if not is_complete_search_output(text):
+        raise ValueError("OpenAI web search returned no usable table (empty, questions, or incomplete output).")
+    return text
+
+
+def is_complete_search_output(text) -> bool:
+    """Search steps (KPI values, Walk the Talk) must return a markdown table and no blocking question."""
+    if not text or not text.strip() or not _MD_TABLE_RE.search(text):
+        return False
+    return not (is_clarification_request(text) and len(text) < 3000)
+
+
+def web_search_llm(system_prompt, user_prompt, company_name, model_name):
+    """Search-grounded call: OpenAI web search for openai aliases, else Gemini Google Search."""
+    if model_name in OPENAI_SEARCH_ALIASES:
+        return openai_llm_search(system_prompt, user_prompt, model_name)
+    return gemini_llm_kpi(system_prompt, user_prompt, company_name, model_name)
+
+
+# ── Output checks for the unattended chain ──────────────────────────────────
+# Each step's output feeds the next with no human in between, so Steps 5 and 7
+# verify the reply contains the score line the dashboards extract; if not, the
+# step is re-asked once with an explicit correction.
+_OVERALL_SCORE_RE = re.compile(r"overall\s+score[^0-9\n]{0,40}\d{1,3}", re.IGNORECASE)
+_FINAL_CRED_RE = re.compile(r"credibility\s+score[^0-9\n]{0,80}\d{1,3}(?:\.\d+)?\s*/\s*100", re.IGNORECASE)
+_FINAL_CRED_NA_RE = re.compile(r"final\s+credibility\s+score:?\**\s*N/A", re.IGNORECASE)
+
+FIX_OVERALL_SCORE = (
+    "\n\n**CORRECTION (your previous attempt was unusable):** it was empty, asked a question, "
+    "or omitted the required 'OVERALL SCORE: X/100' line and 5-row scoring table. Deliver the "
+    "complete analysis now in the required output format, starting with OVERALL SCORE: X/100."
+)
+FIX_CREDIBILITY_SCORE = (
+    "\n\n**CORRECTION (your previous attempt was unusable):** it was empty, asked a question, "
+    "or did not end with '**Final Credibility Score: X/100**'. Follow rules 7 and 8 (no explicit guidance at all "
+    "→ end with '**Final Credibility Score: N/A (no explicit guidance)**'), choose your own time-decay weights, "
+    "and deliver the complete analysis ending with that exact line."
+)
+
+FIX_WALKTHETALK = (
+    "\n\n**CORRECTION (your previous attempt was unusable):** it was empty, asked a question, "
+    "or omitted the required Year/Period | Management Guidance | Actual Outcome | Indicator table. "
+    "Deliver the complete table and assessment now."
+)
+
+def has_overall_score(text) -> bool:
+    return bool(text) and not is_clarification_request(text[:1500]) and bool(_OVERALL_SCORE_RE.search(text))
+
+
+def has_credibility_score(text) -> bool:
+    return bool(text) and bool(_FINAL_CRED_RE.search(text) or _FINAL_CRED_NA_RE.search(text))
+
+
+def llm_checked(system_prompt, user_prompt, model_name, check, fix_note):
+    """llm() with one corrective retry when the output fails `check`."""
+    result = llm(system_prompt, user_prompt, model_name)
+    if check(result):
+        return result
+    retry = llm(system_prompt, user_prompt + fix_note, model_name)
+    return retry if (check(retry) or not result) else result
+
+
+def llm_structured_json(system_prompt, user_prompt, model_name):
+    """Step 2: OpenAI aliases use JSON mode (always parseable); other providers use llm()."""
+    if model_name in ("openai", "gpt4o"):
+        model_id = GPT4O if model_name == "gpt4o" else OPENAI_MODEL
+        return _openai_chat(
+            model_id,
+            build_prompt(system_prompt, user_prompt, "openai"),
+            response_format={"type": "json_object"},
+        )
+    return llm(system_prompt, user_prompt, model_name)
 
 
 def clean_and_parse_json(llm_output):
@@ -223,12 +387,17 @@ def clean_text_for_llm(text):
     return text.strip()
 
 
-def check_api_status():
-    """Test connectivity to all 3 models."""
+ALL_STATUS_MODELS = ["openai", "gpt4o", "gemini", "gemini-flash-lite", "gemini-flash", "gemini-pro", "claude-haiku", "claude-sonnet", "claude-opus"]
+
+
+def check_api_status(model_keys=None):
+    """Test connectivity to the given model aliases (default: all)."""
     test_sp = "You are an AI assistant"
     test_up = "Respond with your model name only"
     results = {}
-    for model_label, model_key in [("OpenAI", "openai"), ("GPT-4o", "gpt4o"), ("Gemini", "gemini"), ("Gemini Flash Lite", "gemini-flash-lite"), ("Gemini Flash", "gemini-flash"), ("Gemini Pro", "gemini-pro"), ("Claude Haiku", "claude-haiku"), ("Claude Sonnet", "claude-sonnet"), ("Claude Opus", "claude-opus")]:
+    keys = [k for k in ALL_STATUS_MODELS if k in model_keys] if model_keys else ALL_STATUS_MODELS
+    for model_key in keys:
+        model_label = f"{model_key} ({MODEL_IDS.get(model_key, '?')})"
         try:
             llm(test_sp, test_up, model_key)
             results[model_label] = {"ok": True, "error": None}

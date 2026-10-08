@@ -33,9 +33,9 @@ Step 0: Scrape URL → site_text, company_name, sector, sub_sector
 Step 1: LLM extracts financial data from site_text (cached in Sector/{sub_sector}/)
 Step 2: LLM converts financial text → structured JSON
 Step 3: LLM generates sector-specific KPIs/ratios (JSON output)
-Step 4: Gemini Search extracts KPI values (fallback: calculate from Step 2 JSON), then cleans output
+Step 4: Web search (OpenAI gpt-5-mini by default, or Gemini) extracts KPI values (fallback: calculate from Step 2 JSON), then cleans output
 Step 5: LLM produces final analysis with 0-100 score → saved to Individual_Stocks/{Company}.txt
-Step 6: Gemini Search "Walk the Talk" analysis → saved to Individual_Stocks/{Company}_concall.txt
+Step 6: Web search (OpenAI gpt-5-mini by default, or Gemini) "Walk the Talk" analysis → saved to Individual_Stocks/{Company}_concall.txt
 Step 7: LLM scores management credibility → saved to Individual_Stocks/{Company}_concall_score.txt
 ```
 
@@ -44,7 +44,7 @@ Step 7: LLM scores management credibility → saved to Individual_Stocks/{Compan
 - **Multi-model dispatch**: `llm()` routes to OpenAI/GPT-4o/Gemini via match/case. Each step has its own model selector.
 - **Prompt-driven**: All analysis logic lives in system prompts (editable in UI). Code changes rarely needed for analysis tweaks.
 - **Caching**: Step 1 results cached as files in `Sector/{sub_sector}/{company}.txt`. API status cached in session state.
-- **Gemini Search grounding**: Steps 4 and 6 use `google.genai.types.GoogleSearch` tool for real-time data. Both have fallback paths.
+- **Web search grounding**: Steps 4 and 6 dispatch on the selected model alias — `openai`/`gpt4o` use the OpenAI Responses API `web_search` tool (`openai_llm_search`; default), Gemini aliases use `google.genai.types.GoogleSearch`. Step 6 sets `concall_source` to `openai_search` / `gemini_search` / `llm_synthesis`. Both have fallback paths.
 - **Step-by-step mode**: Each step can be run individually with dependency checking (e.g., Step 1 requires Step 0 output).
 - **Text cleaning**: `clean_text_for_llm()` removes citations, emojis, broken table rows before passing to LLM.
 

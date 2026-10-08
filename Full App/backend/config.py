@@ -54,3 +54,4 @@ GEMINI_FLASH_LITE = _MODELS_CFG["models"]["gemini-flash-lite"]
 GEMINI_FLASH = _MODELS_CFG["models"]["gemini-flash"]
 GEMINI_PRO = _MODELS_CFG["models"]["gemini-pro"]
 MODEL_OPTIONS = _MODELS_CFG["model_options"]
+MODEL_IDS = _MODELS_CFG["models"]  # alias -> model ID, for UI labels
