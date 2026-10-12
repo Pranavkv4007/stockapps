@@ -71,7 +71,7 @@ def global_search(q: str = ""):
         all_df = load_all_sectors()
         if not all_df.empty:
             matches = all_df[all_df["company"].str.lower().str.contains(q_lower, na=False)]
-            sector_results = matches.head(20).to_dict(orient="records")
+            sector_results = matches.head(20).fillna("").to_dict(orient="records")
     except Exception:
         pass
 
@@ -99,7 +99,7 @@ def cross_reference(company_name: str):
         if not all_df.empty:
             match = all_df[all_df["company"].str.lower() == company_name.lower()]
             if not match.empty:
-                result["sector_data"] = match.iloc[0].to_dict()
+                result["sector_data"] = match.fillna("").iloc[0].to_dict()
     except Exception:
         pass
 

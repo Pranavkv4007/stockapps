@@ -85,6 +85,9 @@ def extract_credibility_score(file_path: str) -> float | None:
             r"credibility score[:\s*|]+\*{0,2}\s*(?:dYY.|dYY.|dY..?)?\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*/\s*100",
             # "credibility score: 55 (..." or "credibility score: 55\n"
             r"credibility score[:\s*|]+\*{0,2}\s*(?:dYY.|dYY.|dY..?)?\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*(?:\(|$|\s)",
+            # Prose "of"/"is" form: "Overall Credibility Score of 36.15/100", "score of **7 out of 100**".
+            # Must run BEFORE the table pass, which otherwise grabs an unrelated sub-metric cell.
+            r"credibility score\s+(?:of|is|was|=)\s*:?\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*(?:/|out of)\s*100",
             # Table format with pipes: "| **55 (Moderate)**"
             r"\|\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*(?:\(|\|)",
             # Parenthetical qualifier (OpenAI): "credibility score (FY20–FY25, time-decay adjusted): 84.3 / 100"
@@ -282,7 +285,8 @@ def get_missing(df: pd.DataFrame) -> list[dict]:
     if df.empty:
         return []
     missing = df[df["Combined Score"].isna()]
-    return missing.to_dict(orient="records")
+    # NaN is not JSON-serializable; emit None (null) instead
+    return missing.astype(object).where(missing.notna(), None).to_dict(orient="records")
 
 
 def get_tier_summary(df: pd.DataFrame) -> dict:

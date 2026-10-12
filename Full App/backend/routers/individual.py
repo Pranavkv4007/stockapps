@@ -66,9 +66,12 @@ def get_scores(sort_by: str = Query("Combined Score"),
     df = _df.copy()
     # Filter by score range on the chosen column if it exists
     if sort_by in df.columns:
-        valid = df[df[sort_by].notna()]
-        valid = valid[(valid[sort_by] >= min_score) & (valid[sort_by] <= max_score)]
-        valid = valid.sort_values(sort_by, ascending=False)
+        in_range = df[sort_by].between(min_score, max_score)
+        # With the full default range, keep companies lacking this score (e.g. no
+        # concall score yet) so they still appear in the table and Missing count
+        if min_score <= 0 and max_score >= 100:
+            in_range |= df[sort_by].isna()
+        valid = df[in_range].sort_values(sort_by, ascending=False, na_position="last")
     else:
         valid = df
     return {"data": valid.fillna("").to_dict(orient="records"), "count": len(valid)}
