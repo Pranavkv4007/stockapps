@@ -564,6 +564,19 @@ def extract_credibility_score(file_path):
         return None
 
 
+def extract_forward_guided_growth(file_path):
+    """Extract the 'Forward Guided Revenue CAGR: X%' line from a concall_score txt file.
+    None when the line is absent (files scored before it existed) or N/A."""
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        m = re.search(r"forward\s+guided\s+revenue\s+cagr:?\**\s*(-?\d{1,4}(?:\.\d+)?)\s*%",
+                      content, re.IGNORECASE)
+        return round(float(m.group(1)), 1) if m else None
+    except Exception:
+        return None
+
+
 def assign_tier(score) -> str:
     """Map a numeric score to a human-readable tier label."""
     if score is None or pd.isna(score):
@@ -577,14 +590,19 @@ def assign_tier(score) -> str:
     return "Weak"
 
 
-def assign_signal(fin, con) -> str:
+def assign_signal(fin, con, fwd=None) -> str:
     """Derive a buy-signal verdict from both scores."""
     has_fin = fin is not None and not pd.isna(fin)
     has_con = con is not None and not pd.isna(con)
+    has_fwd = fwd is not None and not pd.isna(fwd)
 
     if has_fin and has_con:
         if fin >= 75 and con >= 75:
             return "Strong Buy"
+        # Credible management (concall >= 75) guiding >= 30% revenue CAGR for years not
+        # yet reported. Added after the CUPID backtest: the 5 rules below only see the past.
+        if fin < 75 and con >= 75 and has_fwd and fwd >= 30:
+            return "Guidance-Led Buy"
         if fin >= 75 and con < 60:
             return "Financials Strong, Concall Weak"
         if con >= 75 and fin < 60:
@@ -637,6 +655,7 @@ user_prompts_gemini_search          = _shared_prompts.user_prompts_gemini_search
 create_user_prompt_final            = _shared_prompts.create_user_prompt_final
 user_prompt_walkthetalk             = _shared_prompts.user_prompt_walkthetalk
 user_prompt_walkthetalk_search      = _shared_prompts.user_prompt_walkthetalk_search
+best_walkthetalk_search             = _shared_prompts.best_walkthetalk_search
 prompt_concall_score                = _shared_prompts.prompt_concall_score
 DEFAULT_SYSTEM_PROMPT_KPI_CLEAN     = _shared_prompts.DEFAULT_SYSTEM_PROMPT_KPI_CLEAN
 user_prompt_kpi_clean               = _shared_prompts.user_prompt_kpi_clean
@@ -1110,6 +1129,11 @@ def run_company_pipeline(url, progress):
                 if concall_score_path and os.path.exists(concall_score_path)
                 else None
             )
+            forward_growth = (
+                extract_forward_guided_growth(concall_score_path)
+                if concall_score_path and os.path.exists(concall_score_path)
+                else None
+            )
             return {
                 "company": prior.get("company_name"),
                 "url": url,
@@ -1118,7 +1142,8 @@ def run_company_pipeline(url, progress):
                 "overall_score": overall_score,
                 "concall_score": concall_score,
                 "tier": assign_tier(overall_score),
-                "signal": assign_signal(overall_score, concall_score),
+                "forward_guided_growth": forward_growth,
+                "signal": assign_signal(overall_score, concall_score, forward_growth),
                 "notes": prior.get("notes", ""),
                 "status": "done",
             }
@@ -1226,16 +1251,19 @@ def run_company_pipeline(url, progress):
             add_log(f"Step 6: Walk the Talk for {company_name} (web search, {st.session_state.model_step6})...")
             try:
                 if st.session_state.model_step6 in OPENAI_SEARCH_ALIASES:
-                    walkthetalk = openai_llm_search(
-                        WEB_SEARCH_SYSTEM,
-                        user_prompt_walkthetalk_search(company_name, url, annual_actuals),
-                        st.session_state.model_step6,
+                    up = user_prompt_walkthetalk_search(company_name, url, annual_actuals)
+                    walkthetalk = best_walkthetalk_search(
+                        lambda: openai_llm_search(WEB_SEARCH_SYSTEM, up, st.session_state.model_step6),
+                        add_log,
                     )
                     concall_source = "openai_search"
                     add_log("OpenAI web search Walk the Talk successful (search-grounded).")
                 else:
-                    walkthetalk = walkthetalk_gemini_search(
-                        company_name, st.session_state.model_step6, url, annual_actuals
+                    walkthetalk = best_walkthetalk_search(
+                        lambda: walkthetalk_gemini_search(
+                            company_name, st.session_state.model_step6, url, annual_actuals
+                        ),
+                        add_log,
                     )
                     concall_source = "gemini_search"
                     add_log("Gemini Search Walk the Talk successful (search-grounded).")
@@ -1271,6 +1299,7 @@ def run_company_pipeline(url, progress):
             add_log(f"Saved concall score: {concall_score_path}")
 
         concall_score = extract_credibility_score(concall_score_path)
+        forward_growth = extract_forward_guided_growth(concall_score_path)
 
         notes = ""
         m = re.search(r"(Key Strengths.{0,400})", final_analysis, re.IGNORECASE | re.DOTALL)
@@ -1297,7 +1326,8 @@ def run_company_pipeline(url, progress):
             "overall_score": overall_score,
             "concall_score": concall_score,
             "tier": assign_tier(overall_score),
-            "signal": assign_signal(overall_score, concall_score),
+            "forward_guided_growth": forward_growth,
+            "signal": assign_signal(overall_score, concall_score, forward_growth),
             "notes": notes,
             "status": "done",
         }
@@ -1312,6 +1342,7 @@ def run_company_pipeline(url, progress):
             "sub_sector": None,
             "overall_score": None,
             "concall_score": None,
+            "forward_guided_growth": None,
             "tier": "—",
             "signal": "—",
             "notes": f"ERROR: {e}",

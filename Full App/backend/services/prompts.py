@@ -229,6 +229,63 @@ def prompt_concall_score(company_name, concall_analysis, data_source: str = "llm
 
 
 # ============================================================================
+# WALK THE TALK SEARCH — best of N (shared by the Full App and both Streamlit apps)
+# ============================================================================
+# Web search recall varies run to run: the same company and date can return a table
+# full of on-record guidance or one that is all "Guidance not found", which turns the
+# credibility score into N/A. Step 6 therefore repeats the search (up to
+# WTT_SEARCH_ATTEMPTS) and keeps the result with the most explicit-guidance rows,
+# stopping early once a result has WTT_ENOUGH_EXPLICIT_ROWS.
+
+WTT_SEARCH_ATTEMPTS = 3
+WTT_ENOUGH_EXPLICIT_ROWS = 3
+_NO_GUIDANCE_RE = re.compile(
+    r"guidance not found|inferred from outcomes|not explicitly|no explicit", re.IGNORECASE
+)
+_FY_CELL_RE = re.compile(r"FY\s*'?\d{2}", re.IGNORECASE)
+
+
+def count_explicit_guidance_rows(walkthetalk_text):
+    """Number of Walk the Talk table rows (Year/Period cell names an FY) whose
+    Management Guidance cell is not a 'guidance not found / inferred' placeholder."""
+    n = 0
+    for line in (walkthetalk_text or "").splitlines():
+        if not line.lstrip().startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 2 or not _FY_CELL_RE.search(cells[0]):
+            continue
+        if cells[1] and not _NO_GUIDANCE_RE.search(cells[1]):
+            n += 1
+    return n
+
+
+def best_walkthetalk_search(search_once, log=None, attempts=WTT_SEARCH_ATTEMPTS):
+    """Call search_once() up to `attempts` times; return the text with the most explicit
+    guidance rows. Re-raises the last error only if every attempt failed, so the
+    caller's LLM-synthesis fallback still runs."""
+    best, best_n, last_err = None, -1, None
+    for i in range(1, attempts + 1):
+        try:
+            text = search_once()
+        except Exception as e:  # noqa: BLE001 — any search failure counts as a failed attempt
+            last_err = e
+            if log:
+                log(f"Walk the Talk search attempt {i}/{attempts} failed: {e}")
+            continue
+        n = count_explicit_guidance_rows(text)
+        if log:
+            log(f"Walk the Talk search attempt {i}/{attempts}: {n} explicit guidance row(s).")
+        if n > best_n:
+            best, best_n = text, n
+        if n >= WTT_ENOUGH_EXPLICIT_ROWS:
+            break
+    if best is None:
+        raise last_err or ValueError("Walk the Talk search returned nothing.")
+    return best
+
+
+# ============================================================================
 # DEFAULT PROMPT COLLECTIONS (for API endpoints)
 # ============================================================================
 

@@ -36,6 +36,7 @@ SIGNAL_COLORS = {
     "Avoid": "#e76f51",
     "Financials Strong, Concall Weak": "#e9c46a",
     "Concall Strong, Financials Weak": "#e9c46a",
+    "Guidance-Led Buy": "#74c69d",
     "Concall Missing": "#adb5bd",
     "Financials Missing": "#adb5bd",
 }

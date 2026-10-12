@@ -372,12 +372,18 @@ async def _step_6(run_id, r, log, model):
 
     try:
         if model in OPENAI_SEARCH_ALIASES:
-            result = await asyncio.to_thread(
-                openai_llm_search, search_system,
-                prompts.user_prompt_walkthetalk_search(
-                    company_name, r.get("screener_url"), r.get("annual_actuals")
-                ), model,
+            up = prompts.user_prompt_walkthetalk_search(
+                company_name, r.get("screener_url"), r.get("annual_actuals")
             )
+            attempt_logs = []  # logged after the thread returns (SSE queue is not thread-safe)
+            try:
+                result = await asyncio.to_thread(
+                    prompts.best_walkthetalk_search,
+                    lambda: openai_llm_search(search_system, up, model), attempt_logs.append,
+                )
+            finally:
+                for msg in attempt_logs:
+                    log(msg)
             r["result_walkthetalk"] = result
             r["concall_source"] = "openai_search"
             log("OpenAI web search Walk the Talk successful (search-grounded).")
@@ -434,8 +440,15 @@ async def _step_6_gemini(r, log, model, search_system):
             config=config,
         )
 
-    response = await asyncio.to_thread(_do_search)
-    r["result_walkthetalk"] = response.text
+    attempt_logs = []  # logged after the thread returns (SSE queue is not thread-safe)
+    try:
+        text = await asyncio.to_thread(
+            prompts.best_walkthetalk_search, lambda: _do_search().text, attempt_logs.append
+        )
+    finally:
+        for msg in attempt_logs:
+            log(msg)
+    r["result_walkthetalk"] = text
     r["concall_source"] = "gemini_search"
     log("Gemini Search Walk the Talk successful (search-grounded).")
 

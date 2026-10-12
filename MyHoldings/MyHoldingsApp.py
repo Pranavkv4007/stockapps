@@ -48,7 +48,7 @@ from backend.services.scraper_service import (
     Website, get_subsector_details, get_sector_names,
 )
 from backend.services.individual_service import (
-    extract_overall_score, extract_credibility_score,
+    extract_overall_score, extract_credibility_score, extract_forward_guided_growth,
     assign_tier, assign_signal,
 )
 from backend.services.prompts import (
@@ -809,7 +809,8 @@ def load_portfolio_scores(holdings):
             combined = round((fin_score + cred_score) / 2, 1)
 
         tier = assign_tier(combined if combined is not None else (fin_score or cred_score))
-        signal = assign_signal(fin_score, cred_score)
+        fwd_growth = extract_forward_guided_growth(score_path) if os.path.exists(score_path) else None
+        signal = assign_signal(fin_score, cred_score, fwd_growth)
 
         records.append({
             "Company": company,

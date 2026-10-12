@@ -84,9 +84,9 @@ FUNC_MAP = [
 # Extraction/classification functions that must match between service and viz app.
 LOGIC_FUNC_MAP = [
     (IND_SERVICE, IND_VIZ, ["extract_overall_score", "extract_credibility_score",
-                            "assign_tier", "assign_signal"]),
+                            "extract_forward_guided_growth", "assign_tier", "assign_signal"]),
     (IND_SERVICE, MS_APP, ["extract_overall_score", "extract_credibility_score",
-                           "assign_tier", "assign_signal"]),
+                           "extract_forward_guided_growth", "assign_tier", "assign_signal"]),
     (SEC_SERVICE, SEC_VIZ, ["run_csv_combiner"]),
 ]
 

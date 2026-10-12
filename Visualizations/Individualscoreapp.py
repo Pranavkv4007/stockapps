@@ -118,6 +118,19 @@ def extract_credibility_score(file_path):
         return None
 
 
+def extract_forward_guided_growth(file_path):
+    """Extract the 'Forward Guided Revenue CAGR: X%' line from a concall_score txt file.
+    None when the line is absent (files scored before it existed) or N/A."""
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        m = re.search(r"forward\s+guided\s+revenue\s+cagr:?\**\s*(-?\d{1,4}(?:\.\d+)?)\s*%",
+                      content, re.IGNORECASE)
+        return round(float(m.group(1)), 1) if m else None
+    except Exception:
+        return None
+
+
 # ============================================================================
 # Data Loading — combines both score types
 # ============================================================================
@@ -133,6 +146,7 @@ def load_individual_scores():
 
     overall_scores = {}
     credibility_scores = {}
+    forward_growth = {}
     skipped_overall = []
     skipped_credibility = []
 
@@ -156,11 +170,15 @@ def load_individual_scores():
                 credibility_scores[company] = score
             else:
                 skipped_credibility.append(company)
+            fwd = extract_forward_guided_growth(filepath)
+            if fwd is not None:
+                forward_growth[company] = fwd
 
     # Save scores.json (always overwrite)
     results = {
         "overall_scores": overall_scores,
         "credibility_scores": credibility_scores,
+        "forward_guided_growth": forward_growth,
     }
     with open(SCORES_JSON, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
@@ -176,6 +194,7 @@ def load_individual_scores():
                 "Company": company,
                 "Financial Score": overall,
                 "Concall Score": credibility,
+                "Forward Guided CAGR": forward_growth.get(company),
             }
         )
 
@@ -319,14 +338,19 @@ def assign_tier(score):
     return "Weak"
 
 
-def assign_signal(fin, con):
+def assign_signal(fin, con, fwd=None):
     """Derive a buy-signal verdict from both scores."""
     has_fin = fin is not None and not pd.isna(fin)
     has_con = con is not None and not pd.isna(con)
+    has_fwd = fwd is not None and not pd.isna(fwd)
 
     if has_fin and has_con:
         if fin >= 75 and con >= 75:
             return "Strong Buy"
+        # Credible management (concall >= 75) guiding >= 30% revenue CAGR for years not
+        # yet reported. Added after the CUPID backtest: the 5 rules below only see the past.
+        if fin < 75 and con >= 75 and has_fwd and fwd >= 30:
+            return "Guidance-Led Buy"
         if fin >= 75 and con < 60:
             return "Financials Strong, Concall Weak"
         if con >= 75 and fin < 60:
@@ -352,6 +376,7 @@ def signal_color(val):
         "Avoid": "background-color: #e76f51; color: white",
         "Financials Strong, Concall Weak": "background-color: #e9c46a; color: black",
         "Concall Strong, Financials Weak": "background-color: #e9c46a; color: black",
+        "Guidance-Led Buy": "background-color: #74c69d; color: black",
         "Concall Missing": "background-color: #adb5bd; color: black",
         "Financials Missing": "background-color: #adb5bd; color: black",
     }
@@ -380,7 +405,7 @@ with tab_overview:
         overview.insert(0, "Rank", range(1, len(overview) + 1))
         overview["Tier"] = overview[score_col].apply(assign_tier)
         overview["Signal"] = overview.apply(
-            lambda r: assign_signal(r.get("Financial Score"), r.get("Concall Score")), axis=1
+            lambda r: assign_signal(r.get("Financial Score"), r.get("Concall Score"), r.get("Forward Guided CAGR")), axis=1
         )
 
         # Build display table
@@ -434,7 +459,7 @@ with tab_compare:
             lambda g: "Financials" if g > 5 else ("Concall" if g < -5 else "Balanced")
         )
         both["Signal"] = both.apply(
-            lambda r: assign_signal(r.get("Financial Score"), r.get("Concall Score")), axis=1
+            lambda r: assign_signal(r.get("Financial Score"), r.get("Concall Score"), r.get("Forward Guided CAGR")), axis=1
         )
         both = both.sort_values("Combined Score", ascending=False)
         both.insert(0, "Rank", range(1, len(both) + 1))

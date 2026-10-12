@@ -136,6 +136,11 @@ CREDIBILITY SCORE: [X/100]
 With interpretation (Exceptional 85–100 / Strong 70–84 / Moderate 55–69 / Weak 40–54 / Poor <40)
 and top 3 credibility observations.
 
+**Forward guidance (separate from the credibility score — same rule as pipeline Step 7):** take the most recent explicit, on-record management target for total company revenue for a fiscal year not yet reported (segment-only, EBITDA/PAT, order-book and inferred targets do not count). Base = latest reported full-year Revenue from Operations; CAGR = ((target ÷ base)^(1 ÷ years) − 1) × 100. Output:
+```
+FORWARD GUIDED REVENUE CAGR: [X% | N/A]
+```
+
 ## FINAL OUTPUT FORMAT
 
 End your response with this exact block:
@@ -146,8 +151,9 @@ COMPANY: {{COMPANY}}
 SECTOR: [sector name, e.g. Banking / IT / FMCG / Capital Markets]
 FINANCIAL SCORE: [number]/100
 CONCALL SCORE: [number]/100
+FORWARD GUIDED REVENUE CAGR: [X% | N/A]
 COMBINED SCORE: [number]/100
-SIGNAL: [Strong Buy / Moderate Buy / Hold / Avoid]
+SIGNAL: [Strong Buy / Guidance-Led Buy / Moderate Buy / Hold / Avoid]
 === END SCORES ===
 ```
 ```
@@ -161,6 +167,7 @@ After agents return, apply this classification to display the pipeline signal:
 | Condition | Signal |
 |---|---|
 | Financial ≥ 75 AND Concall ≥ 75 | Strong Buy |
+| Financial < 75 AND Concall ≥ 75 AND Forward Guided Revenue CAGR ≥ 30% | Guidance-Led Buy |
 | Financial ≥ 75 AND Concall < 60 | Financials Strong, Concall Weak |
 | Concall ≥ 75 AND Financial < 60 | Concall Strong, Financials Weak |
 | Financial ≥ 60 AND Concall ≥ 60 | Moderate Buy |
@@ -441,7 +448,7 @@ Read `registry.json` (now updated) and write `D:\stocks\Apps_link\ClaudeAnalysis
 ```
 
 Score pill class: `score-hi` if ≥ 70, `score-mid` if 50–69, `score-low` if < 50.
-Signal pill class: `sig-sb` = Strong Buy, `sig-mb` = Moderate Buy, `sig-ho` = Hold, `sig-av` = Avoid, `sig-mx` = anything else (Mixed / Financials Strong Concall Weak / etc).
+Signal pill class: `sig-sb` = Strong Buy, `sig-mb` = Moderate Buy or Guidance-Led Buy, `sig-ho` = Hold, `sig-av` = Avoid, `sig-mx` = anything else (Mixed / Financials Strong Concall Weak / etc).
 
 **Stats block values:**
 - `{TOTAL_COUNT}` = total entries in registry

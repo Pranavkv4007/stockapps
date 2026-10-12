@@ -101,6 +101,19 @@ def extract_credibility_score(file_path: str) -> float | None:
         return None
 
 
+def extract_forward_guided_growth(file_path):
+    """Extract the 'Forward Guided Revenue CAGR: X%' line from a concall_score txt file.
+    None when the line is absent (files scored before it existed) or N/A."""
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        m = re.search(r"forward\s+guided\s+revenue\s+cagr:?\**\s*(-?\d{1,4}(?:\.\d+)?)\s*%",
+                      content, re.IGNORECASE)
+        return round(float(m.group(1)), 1) if m else None
+    except Exception:
+        return None
+
+
 # ============================================================================
 # Signal & Tier Classification — EXACT copy from originals
 # ============================================================================
@@ -119,14 +132,19 @@ def assign_tier(score) -> str:
     return "Weak"
 
 
-def assign_signal(fin, con) -> str:
+def assign_signal(fin, con, fwd=None) -> str:
     """Derive a buy-signal verdict from both scores."""
     has_fin = fin is not None and not pd.isna(fin)
     has_con = con is not None and not pd.isna(con)
+    has_fwd = fwd is not None and not pd.isna(fwd)
 
     if has_fin and has_con:
         if fin >= 75 and con >= 75:
             return "Strong Buy"
+        # Credible management (concall >= 75) guiding >= 30% revenue CAGR for years not
+        # yet reported. Added after the CUPID backtest: the 5 rules below only see the past.
+        if fin < 75 and con >= 75 and has_fwd and fwd >= 30:
+            return "Guidance-Led Buy"
         if fin >= 75 and con < 60:
             return "Financials Strong, Concall Weak"
         if con >= 75 and fin < 60:
@@ -157,6 +175,7 @@ def load_individual_scores() -> pd.DataFrame:
 
     overall_scores = {}
     credibility_scores = {}
+    forward_growth = {}
     generated_dates = {}
 
     for filename in sorted(os.listdir(INDIVIDUAL_DIR)):
@@ -178,11 +197,15 @@ def load_individual_scores() -> pd.DataFrame:
             score = extract_credibility_score(filepath)
             if score is not None:
                 credibility_scores[company] = score
+            fwd = extract_forward_guided_growth(filepath)
+            if fwd is not None:
+                forward_growth[company] = fwd
 
     # Save scores.json
     results = {
         "overall_scores": overall_scores,
         "credibility_scores": credibility_scores,
+        "forward_guided_growth": forward_growth,
     }
     try:
         with open(SCORES_JSON, "w", encoding="utf-8") as f:
@@ -205,7 +228,8 @@ def load_individual_scores() -> pd.DataFrame:
             "Concall Score": credibility,
             "Combined Score": combined,
             "Tier": assign_tier(combined if combined is not None else (overall or credibility)),
-            "Signal": assign_signal(overall, credibility),
+            "Forward Guided CAGR": forward_growth.get(company),
+            "Signal": assign_signal(overall, credibility, forward_growth.get(company)),
             "Generated": generated_dates.get(company),
         })
 

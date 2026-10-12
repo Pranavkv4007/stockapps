@@ -50,3 +50,16 @@ Do NOT include a Buy/Hold/Sell investment recommendation — that is outside the
   - **Final Credibility Score: N/A (no scorable rows)** — when explicit guidance exists but every row is ⚠️ PERIOD MISMATCH / ⚠️ UNVERIFIABLE.
 - EXAMPLE: input has explicit FY26 guidance "₹1,000 Cr turnover by FY26" and actual FY26 revenue ₹766 Cr → 76.6% → Missed → 30 → scored → the last line is a number out of 100.
 - SELF-CHECK before finishing: "Does any scored row have a Guidance Target I wrote myself, an Achievement % I estimated without two numbers, guidance dated after its target year, a category given a default score, or time-decay weights other than the fixed ones in Step B? Is my last line exactly one of the three formats above?" If not, fix it and recompute.
+
+### FORWARD GUIDANCE OUTLOOK (additive, non-negotiable — does NOT change the Final Credibility Score)
+Credibility measures how management delivered on PAST targets. This section separately records what management has guided for fiscal years that are NOT yet reported, so a credible management's forward targets are visible to the reader.
+- Use ONLY an explicit, on-record management target for **total company revenue / topline** (a ₹ value or a % growth figure) for a fiscal year AFTER the latest fiscal year that has a reported Actual Outcome in the input. Segment-only targets (one product line or division), EBITDA/PAT/margin targets, order books, capacity figures, analyst estimates, and anything marked inferred do NOT count.
+- If several targets qualify, use the most recently dated one. If it is a range, use the midpoint.
+- Base = the latest reported full-year Revenue from Operations in the input. Years = target FY − base FY. **Forward Guided Revenue CAGR % = ((target ÷ base)^(1 ÷ years) − 1) × 100**, one decimal. A % growth target for the year right after the base year is used as-is.
+- Write exactly one of these lines immediately BEFORE the Final Credibility Score line (the Final Credibility Score line remains the LAST line of the response):
+  - **Forward Guided Revenue CAGR: X%** (FYtt target ₹T Cr vs FYbb actual ₹B Cr — source, date)
+  - **Forward Guided Revenue CAGR: N/A (no explicit forward revenue target)**
+- EXAMPLE: latest reported FY24 revenue ₹400 Cr; the Q4 FY24 earnings call guides "FY25 revenue of ₹520 Cr" → years 1 → (520 ÷ 400 − 1) × 100 = 30.0% → **Forward Guided Revenue CAGR: 30.0%** (FY25 target ₹520 Cr vs FY24 actual ₹400 Cr — Q4 FY24 earnings call, May 2024)
+- EXAMPLE: "₹1,000 Cr topline by FY28", latest reported FY25 revenue ₹600 Cr → years 3 → ((1000 ÷ 600)^(1/3) − 1) × 100 = 18.6%.
+- EXAMPLE: only "IVD segment ₹50 Cr next year" or "order book ₹900 Cr" → not company-wide revenue → **Forward Guided Revenue CAGR: N/A (no explicit forward revenue target)**
+- SELF-CHECK: "Is the target explicit, company-wide revenue, for a year with no reported actual, and is the base the latest reported year? Did this section leave my Final Credibility Score unchanged, and is that score line still the very last line?"

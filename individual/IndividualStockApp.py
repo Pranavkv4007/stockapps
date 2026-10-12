@@ -473,6 +473,7 @@ user_prompts_gemini_search          = _shared_prompts.user_prompts_gemini_search
 create_user_prompt_final            = _shared_prompts.create_user_prompt_final
 user_prompt_walkthetalk             = _shared_prompts.user_prompt_walkthetalk
 user_prompt_walkthetalk_search      = _shared_prompts.user_prompt_walkthetalk_search
+best_walkthetalk_search             = _shared_prompts.best_walkthetalk_search
 prompt_concall_score                = _shared_prompts.prompt_concall_score
 DEFAULT_SYSTEM_PROMPT_KPI_CLEAN     = _shared_prompts.DEFAULT_SYSTEM_PROMPT_KPI_CLEAN
 user_prompt_kpi_clean               = _shared_prompts.user_prompt_kpi_clean
@@ -916,18 +917,19 @@ def run_step_6():
 
     try:
         if st.session_state.model_step6 in OPENAI_SEARCH_ALIASES:
-            st.session_state.result_walkthetalk = openai_llm_search(
-                WEB_SEARCH_SYSTEM,
-                user_prompt_walkthetalk_search(
-                    company_name, st.session_state.url.strip(), st.session_state.annual_actuals
-                ),
-                st.session_state.model_step6,
+            up = user_prompt_walkthetalk_search(
+                company_name, st.session_state.url.strip(), st.session_state.annual_actuals
+            )
+            st.session_state.result_walkthetalk = best_walkthetalk_search(
+                lambda: openai_llm_search(WEB_SEARCH_SYSTEM, up, st.session_state.model_step6),
+                add_log,
             )
             st.session_state.concall_source = "openai_search"
             add_log("OpenAI web search Walk the Talk successful (search-grounded).")
         else:
-            st.session_state.result_walkthetalk = walkthetalk_gemini_search(
-                company_name, st.session_state.model_step6
+            st.session_state.result_walkthetalk = best_walkthetalk_search(
+                lambda: walkthetalk_gemini_search(company_name, st.session_state.model_step6),
+                add_log,
             )
             st.session_state.concall_source = "gemini_search"
             add_log("Gemini Search Walk the Talk successful (search-grounded).")
