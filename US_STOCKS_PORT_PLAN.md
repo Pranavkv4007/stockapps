@@ -164,7 +164,7 @@ tables. Only domain references change. **Prompt edits are additive; guards are n
 
 | India | US |
 |---|---|
-| ₹, Cr., "9 Crores", lakhs | $, millions (M) / billions (B) |
+| ₹, Cr., "₹ Crores", lakhs | $, millions (M) / billions (B) |
 | screener.in | stockanalysis.com / SEC filings |
 | BSE/NSE filings, moneycontrol.com | SEC EDGAR (10-K, 10-Q, 8-K), company IR pages |
 | "Q1 FY25" (Apr–Jun) | "Q1 FY2025 (fiscal)" with company-specific quarter dating — see 4.2 |

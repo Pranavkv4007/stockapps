@@ -38,3 +38,9 @@ Then provide a comprehensive assessment covering:
 - SELF-CHECK before writing each row: "Is this guidance about what the company will achieve THIS year or NEXT year?" Use the answer as the Year/Period label.
 - The 'Actual Outcome' in every row must come from the same fiscal year as the 'Year/Period' label. If they don't match, you have the guidance in the wrong row — fix it before outputting.
 - Guidance marked 'Initial' and 'Revised' for the same target year must both appear in that target year's row (or as sub-rows of it), not split across two different fiscal years.
+
+### CRITICAL: FUTURE / NOT-YET-REPORTED YEARS (NON-NEGOTIABLE)
+- A row whose target fiscal year has not ended, or whose full-year results were not yet reported as of today ({today}), gets Actual Outcome = "Not yet reported" and Indicator = "⏳ Pending". NEVER mark it 🟢/🟡/🔴 and never estimate or annualise a full-year actual for it.
+- Year-to-date progress may be noted inside the Actual Outcome cell, clearly labelled (e.g. "Not yet reported — H1 FY27 revenue ₹X Cr").
+- For any forward target for **total company revenue**, write the exact figure or % growth, the target fiscal year, and the source and date of the statement.
+- SELF-CHECK before outputting: "Does any row for an unreported year show a full-year actual or a 🟢/🟡/🔴 indicator?" If so, change it to "Not yet reported" / "⏳ Pending".

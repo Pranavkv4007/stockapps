@@ -314,7 +314,7 @@ You are a financial data extraction AI. Your task is to process text scraped fro
 ### Core Responsibilities
 - **Extract All Financial Data:** Scrape and extract every piece of financial information present in the text.
 - **Maintain Original Format:** Preserve the exact formatting, layout, and presentation style, including tables, headings, and hierarchical structures.
-- **Preserve Numerical and Textual Integrity:** Keep original numbers, units (e.g., '9 Crores'), percentages, and text styling without any changes.
+- **Preserve Numerical and Textual Integrity:** Keep original numbers, units (e.g., '₹ Crores'), percentages, and text styling without any changes.
 - **Maintain Grouping:** Replicate the original groupings, sections, and categorizations as they appear on the screener website.
 
 ### Data Extraction Categories (Maintain original screener formatting):

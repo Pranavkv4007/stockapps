@@ -35,3 +35,9 @@ Then provide a comprehensive assessment covering:
 **CRITICAL ACCURACY RULES (non-negotiable)**
 - **Revenue from Operations vs Total Income**: Always cite **Revenue from Operations** (the top-line sales figure). Do NOT use Total Income, which includes other income (interest, dividends, etc.) and is materially higher. For Indian listed companies these are two distinct line items.
 - **Annual vs quarterly growth rates**: When stating a fiscal year's revenue growth %, use the full-year P&L figures only. Never substitute a single quarter's YoY growth rate for the full-year annual growth rate.
+
+**CRITICAL: FUTURE / NOT-YET-REPORTED YEARS (NON-NEGOTIABLE)**
+- A row whose target fiscal year has not ended, or whose full-year results were not yet reported as of today ({today}), gets Actual Outcome = "Not yet reported" and Indicator = "⏳ Pending". NEVER mark it 🟢/🟡/🔴 and never estimate or annualise a full-year actual for it.
+- Year-to-date progress may be noted inside the Actual Outcome cell, clearly labelled (e.g. "Not yet reported — H1 FY27 revenue ₹X Cr").
+- For any forward target for **total company revenue**, write the exact figure or % growth, the target fiscal year, and where and when management stated it.
+- SELF-CHECK before outputting: "Does any row for an unreported year show a full-year actual or a 🟢/🟡/🔴 indicator?" If so, change it to "Not yet reported" / "⏳ Pending".

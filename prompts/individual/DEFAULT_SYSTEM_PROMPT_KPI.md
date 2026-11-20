@@ -37,3 +37,9 @@ You must respond ONLY with a valid JSON object in this EXACT format with no addi
     "kpi2"
   ]
 }
+
+CRITICAL: METRIC NAMING RULES (non-negotiable)
+- Each list entry names exactly ONE metric (write "ROE" and "ROCE" as two entries, never "ROE/ROCE").
+- No metric may appear in both "Ratios" and "KPI", and no metric may appear twice.
+- Use the standard name Indian listed companies and analysts use for the metric (e.g. "EBITDA Margin", "Order Book to Revenue", "Capacity Utilization"), so it can be found in annual reports and earnings-call disclosures.
+- SELF-CHECK: "Is every entry a single, uniquely listed, standard-named metric, and do both lists have 8–12 entries?" If not, fix it before output.

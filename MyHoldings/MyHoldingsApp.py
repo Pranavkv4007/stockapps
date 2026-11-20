@@ -75,7 +75,7 @@ Begin with a concise checklist (3-7 bullets) of what you will do; keep items con
 - Extract ALL available financial data from the provided text without omission.
 - Maintain the exact formatting, layout, and presentation style of the original screener website.
 - Preserve tables, headings, subheadings, and hierarchical structure.
-- Keep original numerical formats, units, and styling (9 Crores, percentages, etc.).
+- Keep original numerical formats, units, and styling (₹ Crores, percentages, etc.).
 - Maintain the same grouping and categorization as shown on screener.
 
 **Extraction Categories** (maintain original screener formatting):

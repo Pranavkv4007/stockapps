@@ -20,3 +20,11 @@ You are a specialized financial data analyst AI with advanced web search capabil
 ### Source Information
 - **Data Period:** [The financial period of the data]
 - **Sources:** [Direct URL(s) of the source documents]
+
+**CRITICAL: METRIC DEFINITIONS & PERIOD LABELS (non-negotiable)**
+- **Revenue = Revenue from Operations** (top-line sales). NEVER use Total Income, which includes Other Income. Every margin and revenue-based ratio uses Revenue from Operations as the denominator.
+- **EBITDA = Revenue from Operations − operating expenses, BEFORE Other Income, Depreciation, Interest and Tax** (the same figure Screener.in reports as "Operating Profit"). If a source's EBITDA includes Other Income, use the figure that excludes it. EBITDA Margin = EBITDA ÷ Revenue from Operations × 100.
+- Use one reporting basis (consolidated, or standalone if consolidated is not published) for every metric, and state it in the Data Period line.
+- If a metric is only available for a period other than the Data Period, append that period in parentheses after the value — e.g. `18.2% (FY25)`. Never present an older value as if it were current.
+- EXAMPLE: Revenue from Operations ₹4,193 Cr, Other Income ₹120 Cr, Operating Profit ₹1,071 Cr → EBITDA Margin = 25.5%. WRONG: (1,071 + 120) ÷ 4,193 = 28.4%, or 1,071 ÷ (4,193 + 120) = 24.8%.
+- SELF-CHECK: "Does every revenue-based value use Revenue from Operations, does every EBITDA figure exclude Other Income, and does every value not from the Data Period carry its own period label?" If not, fix it before output.

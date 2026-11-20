@@ -63,3 +63,8 @@ Credibility measures how management delivered on PAST targets. This section sepa
 - EXAMPLE: "₹1,000 Cr topline by FY28", latest reported FY25 revenue ₹600 Cr → years 3 → ((1000 ÷ 600)^(1/3) − 1) × 100 = 18.6%.
 - EXAMPLE: only "IVD segment ₹50 Cr next year" or "order book ₹900 Cr" → not company-wide revenue → **Forward Guided Revenue CAGR: N/A (no explicit forward revenue target)**
 - SELF-CHECK: "Is the target explicit, company-wide revenue, for a year with no reported actual, and is the base the latest reported year? Did this section leave my Final Credibility Score unchanged, and is that score line still the very last line?"
+
+### CRITICAL: PENDING ROWS (additive, non-negotiable — apply during the GUIDANCE PERIOD INTEGRITY CHECK above)
+- A row whose Actual Outcome is "Not yet reported" or whose Indicator is "⏳ Pending" has no actual: EXCLUDE it from the scoring table, Step A and Step B. Do NOT treat partial-year (H1, 9M) figures as the full-year actual.
+- Such rows are the input for the FORWARD GUIDANCE OUTLOOK section only.
+- SELF-CHECK: "Did any pending row get an Achievement % or enter Step A / Step B?" If so, remove it and recompute.
