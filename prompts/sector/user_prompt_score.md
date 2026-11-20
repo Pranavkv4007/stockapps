@@ -56,3 +56,9 @@ The OVERALL SCORE must equal the arithmetic sum of the 5 dimension scores. Do no
 - **DATA ASSESSMENT**:
     - **Completeness**: Comment on the completeness of the provided financial data.
     - **Confidence**: State your confidence level in the analysis, which is directly tied to the completeness of the data.
+
+**CRITICAL: ONE SCORE, ONE NUMBER (non-negotiable)**
+- The SCORE ARITHMETIC table above is a mandatory part of the Final Output and is printed before RATIONALE.
+- The "OVERALL SCORE: X/100" line must show the same integer as the table's OVERALL SCORE row.
+- Use the table's dimension row labels exactly as written (e.g. "Competitive Position").
+- SELF-CHECK before finalizing: "Do the 5 rows sum to the OVERALL row, and does the X/100 line match it?"

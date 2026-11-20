@@ -22,3 +22,12 @@ The response must follow this exact JSON structure:
 }
 
 Return only the JSON block — valid and parsable, using only data from the input. Do not make up data.
+
+**CRITICAL: SCORE IS COPIED, NOT RE-DERIVED (non-negotiable)**
+- "score" = the integer in the input's OVERALL SCORE table row. If there is no table, use the "OVERALL SCORE: X/100" line. Copy it exactly.
+- Never recompute, re-weight, round, or "adjust" it based on the rationale, strengths, or risks.
+- If the table row and the X/100 line disagree, the table row wins.
+- "company" and "sector": copy from the input's Company / Sector lines verbatim.
+- "key_metrics": copy from the input's KEY METRICS TABLE; values as strings with units exactly as written.
+- EXAMPLE: input `| **OVERALL SCORE** | **100** | **53** |` with a rationale calling the company "weak" -> "score": 53.
+- SELF-CHECK before returning: "Does my "score" equal the input's OVERALL SCORE row exactly?"
