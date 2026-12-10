@@ -14,6 +14,7 @@ import re
 import csv
 import json
 import time
+import hashlib
 import requests
 import pandas as pd
 from datetime import datetime
@@ -67,7 +68,8 @@ def get_openai_client():
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         return None
-    return OpenAI(api_key=api_key)
+    # SDK default is 2 retries (backoff on 408/409/429/5xx); one more for long pipeline runs.
+    return OpenAI(api_key=api_key, max_retries=3)
 
 
 @st.cache_resource
@@ -76,8 +78,29 @@ def get_gemini_client():
     if not api_key:
         return None
     from google import genai
+    from google.genai import types
 
-    return genai.Client(api_key=api_key)
+    # google-genai never retries by default (retry_options=None); retry transient 429/5xx
+    # so a rate-limit blip doesn't push a step into its fallback path.
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=4)),
+    )
+
+
+def _cache_key(system_text):
+    """Stable OpenAI prompt_cache_key per system prompt: routes requests sharing that
+    prefix to the same prompt cache (routing metadata only — model input unchanged)."""
+    return "appslink-" + hashlib.sha1((system_text or "").encode("utf-8")).hexdigest()[:16]
+
+
+def _gemini_text(response):
+    """All text parts of the first candidate (thought parts excluded). The previous
+    parts[0] access dropped any text after the first part."""
+    text = response.text
+    if text is None:
+        raise ValueError("Gemini returned no text.")
+    return text
 
 
 @st.cache_resource
@@ -178,6 +201,7 @@ def _openai_chat(model_id, messages, **kwargs):
     openai_client = get_openai_client()
     if openai_client is None:
         raise ValueError("OPENAI_API_KEY is not set.")
+    kwargs.setdefault("prompt_cache_key", _cache_key(messages[0]["content"]))
     response = openai_client.chat.completions.create(model=model_id, messages=messages, **kwargs)
     text = response.choices[0].message.content
     if not (text or "").strip():
@@ -222,7 +246,7 @@ def llm(system_prompt, user_prompt, model_name):
                 model=model_id,
                 contents=[{"role": "user", "parts": [{"text": prompts}]}],
             )
-            return response.candidates[0].content.parts[0].text
+            return _gemini_text(response)
         case "openai":
             prompts = build_prompt(system_prompt, user_prompt, "openai")
             return _openai_chat(OPENAI_MODEL, prompts)
@@ -340,12 +364,14 @@ def openai_llm_search(system_prompt, user_prompt, model_name="openai"):
         "search_context_size": "high",
         "user_location": {"type": "approximate", "country": "IN"},
     }]
+    cache_key = _cache_key(instructions)
     response = openai_client.responses.create(
         model=model_id,
         instructions=instructions,
         input=user_prompt,
         tools=tools,
         tool_choice="required",
+        prompt_cache_key=cache_key,
     )
     searched = any(item.type == "web_search_call" for item in response.output)
     text = response.output_text or ""
@@ -356,6 +382,7 @@ def openai_llm_search(system_prompt, user_prompt, model_name="openai"):
             previous_response_id=response.id,
             input=OPENAI_PROCEED_FOLLOWUP + " The output MUST include the markdown table(s) specified in the original request.",
             tools=tools,
+            prompt_cache_key=cache_key,
         )
         searched = searched or any(item.type == "web_search_call" for item in response.output)
         text = response.output_text or ""
