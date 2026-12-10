@@ -42,7 +42,7 @@ from backend.config import (
 )
 from backend.services.llm_service import (
     llm, gemini_llm_kpi, clean_and_parse_json, clean_text_for_llm,
-    get_openai_client, get_gemini_client,
+    get_openai_client, get_gemini_client, _gemini_text,
 )
 from backend.services.scraper_service import (
     Website, get_subsector_details, get_sector_names,
@@ -749,7 +749,7 @@ def run_individual_pipeline(holding, model_choices, status_container=None, progr
             response = gemini_client.models.generate_content(
                 model=GEMINI_MODEL, contents=contents, config=config
             )
-            walkthetalk = response.text
+            walkthetalk = _gemini_text(response)  # None -> ValueError -> existing fallback
             add_log(f"[{company_name}] Gemini Search Walk the Talk successful.")
         except Exception as e:
             add_log(f"[{company_name}] Gemini Search failed: {e}. Falling back...")

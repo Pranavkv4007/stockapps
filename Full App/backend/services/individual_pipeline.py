@@ -412,7 +412,7 @@ async def _step_6(run_id, r, log, model):
 async def _step_6_gemini(r, log, model, search_system):
     """Walk the Talk via Gemini Google Search grounding."""
     from google.genai import types
-    from backend.services.llm_service import get_gemini_client
+    from backend.services.llm_service import get_gemini_client, _gemini_text
 
     gemini_client = get_gemini_client()
     if gemini_client is None:
@@ -443,7 +443,7 @@ async def _step_6_gemini(r, log, model, search_system):
     attempt_logs = []  # logged after the thread returns (SSE queue is not thread-safe)
     try:
         text = await asyncio.to_thread(
-            prompts.best_walkthetalk_search, lambda: _do_search().text, attempt_logs.append
+            prompts.best_walkthetalk_search, lambda: _gemini_text(_do_search()), attempt_logs.append
         )
     finally:
         for msg in attempt_logs:

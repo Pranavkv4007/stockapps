@@ -244,7 +244,7 @@ def gemini_llm_kpi(system_prompt, user_prompt, company_name, model_name=None):
     response = gemini_client.models.generate_content(
         model=model_id, contents=contents, config=config
     )
-    return response.text
+    return _gemini_text(response)
 
 
 OPENAI_SEARCH_ALIASES = ("openai", "gpt4o")

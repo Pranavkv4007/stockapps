@@ -330,7 +330,7 @@ def gemini_llm_kpi(system_prompt, user_prompt, company_name, model_name=None):
     response = gemini_client.models.generate_content(
         model=model_id, contents=contents, config=config
     )
-    return response.text
+    return _gemini_text(response)
 
 
 OPENAI_SEARCH_ALIASES = ("openai", "gpt4o")
@@ -479,7 +479,7 @@ def walkthetalk_gemini_search(company_name, model_name, screener_url=None, annua
     ]
     model_id = resolve_gemini_model_id(model_name)
     response = gemini_client.models.generate_content(model=model_id, contents=contents, config=config)
-    return response.text
+    return _gemini_text(response)
 
 
 def clean_text_for_llm(text):
