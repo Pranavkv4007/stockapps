@@ -147,6 +147,58 @@ def add_log(msg):
     st.session_state.logs.append(f"[{ts}] {msg}")
 
 
+# ── Non-interactive guard (all providers) ───────────────────────────────────
+# Chat models ask clarifying questions ("Standalone or consolidated? Once you
+# confirm I will...") or end with "If you want, I can...". In a batch pipeline
+# nobody answers, so the question itself gets saved as the analysis. Every LLM
+# call (OpenAI, Gemini, Claude) appends NON_INTERACTIVE (prompts/shared/
+# NON_INTERACTIVE.md) to its system prompt, and an OpenAI reply that is still a
+# clarification request gets one automatic "proceed" turn.
+OPENAI_PROCEED_FOLLOWUP = (
+    "There is no human available to answer questions — this is an automated pipeline. "
+    "Proceed NOW using the most reasonable defaults (consolidated financials, the output format "
+    "originally specified, the weights and rules already given) and deliver the complete final "
+    "output exactly as originally requested. Do not ask any further questions."
+)
+
+_CLARIFICATION_RE = re.compile(
+    r"once you confirm|before I (?:run|proceed|start|begin)|I can proceed once|"
+    r"please (?:reply|confirm|authori[sz]e)|would you like me to|which would you prefer|"
+    r"I'?ll proceed and produce|which of (?:those|these|the \w+) would you like",
+    re.IGNORECASE,
+)
+
+
+def is_clarification_request(text) -> bool:
+    """True if an LLM reply is asking the user something instead of doing the task."""
+    return bool(text) and bool(_CLARIFICATION_RE.search(text))
+
+
+def _openai_chat(model_id, messages, **kwargs):
+    """chat.completions with one automatic 'proceed' turn if the model asks questions."""
+    openai_client = get_openai_client()
+    if openai_client is None:
+        raise ValueError("OPENAI_API_KEY is not set.")
+    kwargs.setdefault("prompt_cache_key", _cache_key(messages[0]["content"]))
+    response = openai_client.chat.completions.create(model=model_id, messages=messages, **kwargs)
+    text = response.choices[0].message.content
+    if not (text or "").strip():
+        # Reasoning models occasionally return an empty message — ask again once.
+        response = openai_client.chat.completions.create(model=model_id, messages=messages, **kwargs)
+        text = response.choices[0].message.content
+    if is_clarification_request(text):
+        response = openai_client.chat.completions.create(
+            model=model_id,
+            messages=messages + [
+                {"role": "assistant", "content": text},
+                {"role": "user", "content": OPENAI_PROCEED_FOLLOWUP},
+            ],
+            **kwargs,
+        )
+        text = response.choices[0].message.content
+    return text
+
+
 def build_prompt(system_prompt, user_prompt, model_name):
     if model_name == "gemini":
         return f"{system_prompt}{NON_INTERACTIVE}\n\n{user_prompt}"
@@ -171,16 +223,8 @@ def llm(system_prompt, user_prompt, model_name):
             )
             return _gemini_text(response)
         case "openai" | "gpt4o":
-            openai_client = get_openai_client()
-            if openai_client is None:
-                raise ValueError("OPENAI_API_KEY is not set.")
             prompts = build_prompt(system_prompt, user_prompt, "openai")
-            response = openai_client.chat.completions.create(
-                model=GPT4O if model_name == "gpt4o" else OPENAI_MODEL,
-                messages=prompts,
-                prompt_cache_key=_cache_key(prompts[0]["content"]),
-            )
-            return response.choices[0].message.content
+            return _openai_chat(GPT4O if model_name == "gpt4o" else OPENAI_MODEL, prompts)
         case _:
             return "Unknown model"
 
@@ -200,19 +244,11 @@ def llm_json(system_prompt, user_prompt, model_name="openai"):
             )
             return _gemini_text(response)
         case "openai" | "gpt4o":
-            openai_client = get_openai_client()
-            if openai_client is None:
-                raise ValueError("OPENAI_API_KEY is not set.")
-            response = openai_client.chat.completions.create(
-                model=GPT4O if model_name == "gpt4o" else OPENAI_MODEL,
-                messages=[
-                    {"role": "system", "content": system_prompt + NON_INTERACTIVE},
-                    {"role": "user", "content": user_prompt},
-                ],
+            return _openai_chat(
+                GPT4O if model_name == "gpt4o" else OPENAI_MODEL,
+                build_prompt(system_prompt, user_prompt, "openai"),
                 response_format={"type": "json_object"},
-                prompt_cache_key=_cache_key(system_prompt + NON_INTERACTIVE),
             )
-            return response.choices[0].message.content
         case _:
             raise ValueError(f"Unknown model for JSON: {model_name}")
 
