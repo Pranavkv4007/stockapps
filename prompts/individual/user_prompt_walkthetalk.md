@@ -36,6 +36,13 @@ Then provide a comprehensive assessment covering:
 - **Revenue from Operations vs Total Income**: Always cite **Revenue from Operations** (the top-line sales figure). Do NOT use Total Income, which includes other income (interest, dividends, etc.) and is materially higher. For Indian listed companies these are two distinct line items.
 - **Annual vs quarterly growth rates**: When stating a fiscal year's revenue growth %, use the full-year P&L figures only. Never substitute a single quarter's YoY growth rate for the full-year annual growth rate.
 
+**CRITICAL: EVENT DATING & IPO / PROSPECTUS COMMITMENTS (NON-NEGOTIABLE)**
+- Date every guidance statement and every outcome by its calendar date, then map it to the fiscal year (FYxx = 1 April 20(xx-1) to 31 March 20xx). An event after 31 March 20xx (IPO, fund raise, debt repayment, plant launch, acquisition) can NEVER sit in the FYxx row.
+- IPO / prospectus "Objects of the Issue" (use of proceeds) are regulatory disclosures, not management guidance. If you list them, label them "Prospectus commitment — not management guidance" and put them in the fiscal year the IPO actually happened.
+- Do NOT restate an outcome as guidance (e.g. "Commenced development of facility X" known only as an announcement that it had already commenced). Only list a promise you know management stated BEFORE it happened.
+- EXAMPLE: company listed July 2026 → the IPO and any debt repaid from its proceeds belong to FY27 (Q2 FY27), NOT FY26.
+- SELF-CHECK before outputting: "Does every row's guidance date and outcome date fall inside that row's fiscal year?" If not, move or remove the row.
+
 **CRITICAL: FUTURE / NOT-YET-REPORTED YEARS (NON-NEGOTIABLE)**
 - A row whose target fiscal year has not ended, or whose full-year results were not yet reported as of today ({today}), gets Actual Outcome = "Not yet reported" and Indicator = "⏳ Pending". NEVER mark it 🟢/🟡/🔴 and never estimate or annualise a full-year actual for it.
 - Year-to-date progress may be noted inside the Actual Outcome cell, clearly labelled (e.g. "Not yet reported — H1 FY27 revenue ₹X Cr").

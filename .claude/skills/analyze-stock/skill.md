@@ -72,6 +72,7 @@ gross margin; for CRAs: market share, ratings volume growth, non-ratings revenue
 - Revenue = Revenue from Operations (NOT Total Income)
 - Annual growth = from full-year P&L only, never a single quarter's YoY
 - Efficiency ratios = exact values from Ratios section of filings
+- EBITDA = Screener "Operating Profit" (already before D&A); EBITDA Margin = Operating Profit ÷ Revenue from Operations = OPM %. NEVER add Depreciation back (e.g. OP 1,071 / Rev 4,193 = 25.5%, not (1,071+220)/4,193 = 30.8%)
 
 **Scoring methodology (0–100):**
 - KPI & Ratio Benchmark Performance: 40%
@@ -110,6 +111,7 @@ Indicator: ✅✅ Overachieved | ✅ Achieved | 🟡 Nearly Met | ❌ Missed
 - Year/Period = fiscal year the TARGET applies to, NOT when the call was held
 - Revenue = Revenue from Operations only
 - Annual growth from full-year P&L
+- Event dating (same rule as pipeline Step 6/7): FYxx = 1 Apr 20(xx-1)–31 Mar 20xx; an event after 31 Mar 20xx (IPO, debt repayment, plant launch) can never sit in the FYxx row → ⚠️ PERIOD MISMATCH, excluded. IPO "Objects of the Issue" / use-of-proceeds are prospectus commitments, not guidance — never score them. An outcome restated as guidance (announced only after it began) is not a commitment.
 
 Cover: revenue growth targets, margin guidance, strategic initiative timelines (new products,
 acquisitions, expansions), capex commitments, hiring/headcount plans, regulatory milestones.

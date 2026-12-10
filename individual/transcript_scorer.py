@@ -196,6 +196,12 @@ Identify from the excerpts:
 - NEVER invent a target or an Achievement % (no "prior-year actual as target", no assumed percentages).
 - Qualitative guidance with no measurable target may score at most 85 (Achieved), and only if the excerpts show the specific promised event happened.
 
+### CRITICAL: EVENT DATING & IPO / PROSPECTUS COMMITMENTS (non-negotiable)
+- Indian fiscal year FYxx runs 1 April 20(xx-1) to 31 March 20xx. An event dated after 31 March 20xx (IPO, fund raise, debt repayment, plant launch, acquisition) can NEVER be the outcome of an FYxx row — mark such rows ⚠️ PERIOD MISMATCH and exclude them.
+- IPO / prospectus "Objects of the Issue" (use of proceeds) are regulatory disclosures, not management forecasting — mark them ⚠️ UNVERIFIABLE (prospectus commitment) and exclude them.
+- An outcome restated as guidance (an announcement that something had already started) is not a forward commitment — exclude it unless the excerpts show the promise was made BEFORE it happened.
+- EXAMPLE: company listed July 2026 (Q2 FY27); "FY26 | Use IPO proceeds to repay debt | Repaid" → PERIOD MISMATCH and prospectus commitment → excluded.
+
 ### CRITICAL: FINAL SCORE LINE (non-negotiable)
 The LAST line of your response must be exactly one of:
 - **Final Credibility Score: X/100** (the Step B result, one decimal allowed) — when at least one row is scorable.

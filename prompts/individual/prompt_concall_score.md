@@ -64,6 +64,14 @@ Credibility measures how management delivered on PAST targets. This section sepa
 - EXAMPLE: only "IVD segment ₹50 Cr next year" or "order book ₹900 Cr" → not company-wide revenue → **Forward Guided Revenue CAGR: N/A (no explicit forward revenue target)**
 - SELF-CHECK: "Is the target explicit, company-wide revenue, for a year with no reported actual, and is the base the latest reported year? Did this section leave my Final Credibility Score unchanged, and is that score line still the very last line?"
 
+### CRITICAL: EVENT DATING & IPO / PROSPECTUS COMMITMENTS (additive, non-negotiable — apply during the GUIDANCE PERIOD INTEGRITY CHECK above)
+- Indian fiscal year FYxx runs 1 April 20(xx-1) to 31 March 20xx. Date every promised event and every outcome by the calendar date it happened, then map that date to its fiscal year. An event dated after 31 March 20xx belongs to FY(xx+1) or later — it can NEVER be the Actual Outcome of an FYxx row.
+- If a row's guidance or outcome (an IPO, fund raise, debt repayment, plant launch, acquisition) happened after its 'Year/Period' label's fiscal year ended → mark it ⚠️ PERIOD MISMATCH and exclude it.
+- **IPO / prospectus "Objects of the Issue"** (use of proceeds for debt repayment, capex, general corporate purposes) are regulatory disclosures, not management forecasting. Do NOT score them as guidance — mark them ⚠️ UNVERIFIABLE (prospectus commitment) and exclude them.
+- An outcome restated as guidance (e.g. "Commenced development of facility X" sourced only from a press release announcing it had commenced) is NOT a forward commitment — exclude it unless the input shows management promised it BEFORE it happened.
+- EXAMPLE: company listed July 2026 (= Q2 FY27). Row "FY26 | Use IPO proceeds for debt reduction | Debt repaid → Achieved" → the IPO and repayment are in FY27, not FY26, AND it is a prospectus commitment → ⚠️ PERIOD MISMATCH, excluded.
+- SELF-CHECK: "For each scored row, did both the promise and the outcome fall inside the labelled fiscal year's dates, and is the promise a management forecast rather than a prospectus disclosure or a restated outcome?" If not, exclude it and recompute Step A and Step B.
+
 ### CRITICAL: PENDING ROWS (additive, non-negotiable — apply during the GUIDANCE PERIOD INTEGRITY CHECK above)
 - A row whose Actual Outcome is "Not yet reported" or whose Indicator is "⏳ Pending" has no actual: EXCLUDE it from the scoring table, Step A and Step B. Do NOT treat partial-year (H1, 9M) figures as the full-year actual.
 - Such rows are the input for the FORWARD GUIDANCE OUTLOOK section only.

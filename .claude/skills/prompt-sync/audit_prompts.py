@@ -115,6 +115,8 @@ GUARD_BLOCKS = [
     ("PERIOD MISMATCH integrity check",   PROMPTS_PY, "PERIOD MISMATCH"),
     ("Fixed 5-dimension score table",     PROMPTS_PY, "KPI & Ratio Benchmark Performance | 40"),
     ("Data-confidence banner",            PROMPTS_PY, "Data Confidence"),
+    ("EBITDA = Operating Profit guard",   PROMPTS_PY, "EBITDA = SCREENER OPERATING PROFIT"),
+    ("Event dating / IPO guard",          PROMPTS_PY, "EVENT DATING & IPO / PROSPECTUS COMMITMENTS"),
 ]
 
 results = []  # (status, category, label, detail)

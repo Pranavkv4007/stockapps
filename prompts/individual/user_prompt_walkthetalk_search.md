@@ -39,6 +39,13 @@ Then provide a comprehensive assessment covering:
 - The 'Actual Outcome' in every row must come from the same fiscal year as the 'Year/Period' label. If they don't match, you have the guidance in the wrong row — fix it before outputting.
 - Guidance marked 'Initial' and 'Revised' for the same target year must both appear in that target year's row (or as sub-rows of it), not split across two different fiscal years.
 
+### CRITICAL: EVENT DATING & IPO / PROSPECTUS COMMITMENTS (NON-NEGOTIABLE)
+- Date every guidance statement and every outcome by its calendar date, then map it to the fiscal year (FYxx = 1 April 20(xx-1) to 31 March 20xx). An event after 31 March 20xx (IPO, fund raise, debt repayment, plant launch, acquisition) can NEVER sit in the FYxx row.
+- IPO / prospectus "Objects of the Issue" (use of proceeds) are regulatory disclosures, not management guidance. If you list them, label them "Prospectus commitment — not management guidance" and put them in the fiscal year the IPO actually happened.
+- Do NOT restate an outcome as guidance (e.g. "Commenced development of facility X" taken from a press release saying it had already commenced). Only list a promise if a source shows management stated it BEFORE it happened; cite that source and its date.
+- EXAMPLE: company listed July 2026 → the IPO and any debt repaid from its proceeds belong to FY27 (Q2 FY27), NOT FY26.
+- SELF-CHECK before outputting: "Does every row's guidance date and outcome date fall inside that row's fiscal year?" If not, move or remove the row.
+
 ### CRITICAL: FUTURE / NOT-YET-REPORTED YEARS (NON-NEGOTIABLE)
 - A row whose target fiscal year has not ended, or whose full-year results were not yet reported as of today ({today}), gets Actual Outcome = "Not yet reported" and Indicator = "⏳ Pending". NEVER mark it 🟢/🟡/🔴 and never estimate or annualise a full-year actual for it.
 - Year-to-date progress may be noted inside the Actual Outcome cell, clearly labelled (e.g. "Not yet reported — H1 FY27 revenue ₹X Cr").
