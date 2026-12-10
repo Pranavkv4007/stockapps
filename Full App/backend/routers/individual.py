@@ -20,6 +20,7 @@ from backend.services.individual_service import (
     get_data_freshness,
 )
 from backend.config import INDIVIDUAL_DIR
+from backend.services.sector_map_service import company_to_sector, load_sector_map
 
 router = APIRouter(prefix="/api/individual", tags=["individual"])
 
@@ -54,6 +55,28 @@ def _refresh():
     _last_mtime = _get_dir_mtime()
 
 
+UNMAPPED_SECTOR = "Unmapped"
+
+
+def _with_sector(df: pd.DataFrame) -> pd.DataFrame:
+    """Copy of df with a Sector column from sector_map.json ("Unmapped" if absent)."""
+    out = df.copy()
+    out["Sector"] = out["Company"].map(company_to_sector()).fillna(UNMAPPED_SECTOR)
+    return out
+
+
+@router.get("/sectors")
+def get_sectors():
+    """Sectors that contain at least one individually analysed company, plus the raw map."""
+    _ensure_loaded()
+    sector_map = load_sector_map()
+    if _df is None or _df.empty:
+        return {"sectors": [], "map": sector_map}
+    present = sorted(_with_sector(_df)["Sector"].unique().tolist(),
+                     key=lambda s: (s == UNMAPPED_SECTOR, s))
+    return {"sectors": present, "map": sector_map}
+
+
 @router.get("/scores")
 def get_scores(sort_by: str = Query("Combined Score"),
                min_score: float = Query(0, ge=0),
@@ -63,7 +86,7 @@ def get_scores(sort_by: str = Query("Combined Score"),
     if _df is None or _df.empty:
         return {"data": [], "count": 0, "error": "No individual stock data found. Ensure Individual_Stocks directory exists."}
 
-    df = _df.copy()
+    df = _with_sector(_df)
     # Filter by score range on the chosen column if it exists
     if sort_by in df.columns:
         in_range = df[sort_by].between(min_score, max_score)
@@ -114,12 +137,18 @@ def get_missing_scores():
 
 
 @router.get("/tier-summary")
-def tier_summary():
-    """Count of companies per tier."""
+def tier_summary(sector: list[str] | None = Query(None)):
+    """Count of companies per tier, optionally limited to the given sectors (repeat ?sector=)."""
     _ensure_loaded()
     if _df is None or _df.empty:
         return {"data": {}}
-    return {"data": get_tier_summary(_df)}
+    df = _df
+    if sector is not None:
+        df = _with_sector(_df)
+        df = df[df["Sector"].isin(sector)]
+        if df.empty:
+            return {"data": {"Excellent": 0, "Good": 0, "Average": 0, "Weak": 0}}
+    return {"data": get_tier_summary(df)}
 
 
 @router.get("/download/csv")

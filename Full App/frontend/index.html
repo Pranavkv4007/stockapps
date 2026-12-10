@@ -138,6 +138,18 @@
         <div x-show="activeModule === 'individual'" x-cloak>
             <h3 class="font-semibold mb-2 text-sm">Individual Filters</h3>
             <div class="mb-3">
+                <label class="flex items-center gap-2 text-sm mb-1">
+                    <input type="checkbox" x-model="indSectorSelectAll" @change="toggleAllIndSectors()"> Select All Sectors
+                </label>
+                <div class="max-h-48 overflow-y-auto border dark:border-gray-600 rounded p-2 text-xs space-y-1">
+                    <template x-for="s in indSectorList" :key="s">
+                        <label class="flex items-center gap-1.5">
+                            <input type="checkbox" :value="s" x-model="indSelectedSectors"> <span x-text="s + ' (' + (indSectorCounts[s] || 0) + ')'"></span>
+                        </label>
+                    </template>
+                </div>
+            </div>
+            <div class="mb-3">
                 <label class="text-xs font-medium">Score Type</label>
                 <div class="space-y-1 mt-1">
                     <template x-for="st in ['Combined Score', 'Financial Score', 'Concall Score']" :key="st">
@@ -649,10 +661,77 @@
                     <!-- Tabs -->
                     <div class="border-b dark:border-gray-700 mb-4">
                         <div class="flex gap-1">
-                            <template x-for="tab in ['Overview', 'Score Comparison', 'Leaderboard', 'Raw Data']" :key="tab">
+                            <template x-for="tab in ['Overview', 'Sector Analysis', 'Score Comparison', 'Leaderboard', 'Raw Data']" :key="tab">
                                 <button @click="indTab = tab" :class="indTab === tab ? 'border-b-2 border-excellent text-excellent font-medium' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'" class="px-4 py-2 text-sm transition-colors" x-text="tab"></button>
                             </template>
                         </div>
+                    </div>
+
+                    <!-- Sector Analysis Tab -->
+                    <div x-show="indTab === 'Sector Analysis'" x-cloak>
+                        <div class="flex flex-wrap gap-4 items-end mb-4">
+                            <div>
+                                <label class="text-xs font-medium">Select Sector</label>
+                                <select x-model="indDrillSector" class="block mt-1 px-3 py-1.5 text-sm border dark:border-gray-600 rounded bg-white dark:bg-gray-700">
+                                    <option value="">All Sectors</option>
+                                    <template x-for="s in indSectorList" :key="s"><option :value="s" x-text="s + ' (' + (indSectorCounts[s] || 0) + ')'"></option></template>
+                                </select>
+                            </div>
+                            <template x-for="f in [['Financial Score', 'Financial'], ['Concall Score', 'Concall'], ['Combined Score', 'Combined']]" :key="f[0]">
+                                <div>
+                                    <label class="text-xs font-medium" x-text="f[1] + ' (min – max)'"></label>
+                                    <div class="flex items-center gap-1 mt-1">
+                                        <input type="number" x-model.number="indDrillMin[f[0]]" min="0" max="100" class="w-16 px-2 py-1.5 text-sm border dark:border-gray-600 rounded bg-white dark:bg-gray-700">
+                                        <span class="text-sm">–</span>
+                                        <input type="number" x-model.number="indDrillMax[f[0]]" min="0" max="100" class="w-16 px-2 py-1.5 text-sm border dark:border-gray-600 rounded bg-white dark:bg-gray-700">
+                                    </div>
+                                </div>
+                            </template>
+                            <button @click="resetIndDrill()" class="px-4 py-1.5 bg-gray-500 text-white text-sm rounded hover:bg-gray-600">Reset (80)</button>
+                        </div>
+
+                        <template x-if="indDrillData.length">
+                            <div>
+                                <div class="grid grid-cols-4 gap-4 mb-4">
+                                    <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow">
+                                        <p class="text-xs text-gray-500 dark:text-gray-400">Companies</p>
+                                        <p class="text-2xl font-bold" x-text="indDrillData.length"></p>
+                                    </div>
+                                    <template x-for="k in ['Financial Score', 'Concall Score', 'Combined Score']" :key="k">
+                                        <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow">
+                                            <p class="text-xs text-gray-500 dark:text-gray-400" x-text="'Avg ' + k"></p>
+                                            <p class="text-2xl font-bold" x-text="(indDrillData.reduce((a, b) => a + b[k], 0) / indDrillData.length).toFixed(1)"></p>
+                                        </div>
+                                    </template>
+                                </div>
+                                <div class="table-container bg-white dark:bg-gray-800 rounded-lg shadow mb-4">
+                                    <table class="text-sm">
+                                        <thead><tr class="bg-gray-100 dark:bg-gray-700">
+                                            <th class="px-3 py-2.5 text-left">#</th><th class="px-3 py-2.5 text-left">Company</th><th class="px-3 py-2.5 text-left">Sector</th>
+                                            <th class="px-3 py-2.5 text-right">Financial</th><th class="px-3 py-2.5 text-right">Concall</th>
+                                            <th class="px-3 py-2.5 text-right">Combined</th><th class="px-3 py-2.5 text-left">Tier</th><th class="px-3 py-2.5 text-left">Signal</th>
+                                        </tr></thead>
+                                        <tbody>
+                                            <template x-for="(r, i) in indDrillData" :key="r.Company">
+                                                <tr class="border-b dark:border-gray-700 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/50" :class="i % 2 ? 'bg-gray-50 dark:bg-gray-800/50' : ''" @click="showCrossRef(r.Company)">
+                                                    <td class="px-3 py-2 text-gray-500" x-text="i+1"></td>
+                                                    <td class="px-3 py-2 font-medium" x-text="r.Company"></td>
+                                                    <td class="px-3 py-2 text-xs text-gray-500" x-text="r.Sector"></td>
+                                                    <td class="px-3 py-2 text-right"><span class="px-1.5 py-0.5 rounded text-xs" :style="scoreBadgeStyle(r['Financial Score'])" x-text="r['Financial Score']"></span></td>
+                                                    <td class="px-3 py-2 text-right"><span class="px-1.5 py-0.5 rounded text-xs" :style="scoreBadgeStyle(r['Concall Score'])" x-text="r['Concall Score']"></span></td>
+                                                    <td class="px-3 py-2 text-right"><span class="px-1.5 py-0.5 rounded text-xs font-bold" :style="scoreBadgeStyle(r['Combined Score'])" x-text="r['Combined Score']"></span></td>
+                                                    <td class="px-3 py-2"><span class="px-1.5 py-0.5 rounded text-xs" :style="tierBadgeStyle(r.Tier)" x-text="r.Tier"></span></td>
+                                                    <td class="px-3 py-2"><span class="px-1.5 py-0.5 rounded text-xs font-medium" :style="signalBadgeStyle(r.Signal)" x-text="r.Signal"></span></td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="!indDrillData.length">
+                            <p class="text-gray-500 text-sm">No companies match these score ranges in this sector. Companies missing a score are excluded.</p>
+                        </template>
                     </div>
 
                     <!-- Overview Tab -->
@@ -703,11 +782,11 @@
                         <!-- Aligned -->
                         <h3 class="font-semibold mb-2">Aligned Stocks — Scores Within 10 Points</h3>
                         <p class="text-xs text-gray-500 mb-3">Both financial data and management credibility tell the same story. High confidence.</p>
-                        <div class="table-container bg-white dark:bg-gray-800 rounded-lg shadow mb-6" x-show="indAligned.length">
+                        <div class="table-container bg-white dark:bg-gray-800 rounded-lg shadow mb-6" x-show="indBySector(indAligned).length">
                             <table class="text-sm">
                                 <thead><tr class="bg-gray-100 dark:bg-gray-700"><th class="px-3 py-2.5 text-left">#</th><th class="px-3 py-2.5 text-left">Company</th><th class="px-3 py-2.5 text-right">Financial</th><th class="px-3 py-2.5 text-right">Concall</th><th class="px-3 py-2.5 text-right">Combined</th><th class="px-3 py-2.5 text-right">Gap</th><th class="px-3 py-2.5 text-left">Signal</th></tr></thead>
                                 <tbody>
-                                    <template x-for="(r, i) in indAligned" :key="i">
+                                    <template x-for="(r, i) in indBySector(indAligned)" :key="i">
                                         <tr class="border-b dark:border-gray-700" :class="i % 2 ? 'bg-gray-50 dark:bg-gray-800/50' : ''">
                                             <td class="px-3 py-2 text-gray-500" x-text="i+1"></td>
                                             <td class="px-3 py-2 font-medium" x-text="r.Company"></td>
@@ -721,16 +800,16 @@
                                 </tbody>
                             </table>
                         </div>
-                        <p x-show="!indAligned.length" class="text-gray-500 text-sm mb-6">No aligned stocks found.</p>
+                        <p x-show="!indBySector(indAligned).length" class="text-gray-500 text-sm mb-6">No aligned stocks found.</p>
 
                         <!-- Divergent -->
                         <h3 class="font-semibold mb-2">Divergent Stocks — Gap > 10 Points</h3>
                         <p class="text-xs text-gray-500 mb-3">Scores disagree significantly. Investigate further. Positive gap = Financials stronger.</p>
-                        <div class="table-container bg-white dark:bg-gray-800 rounded-lg shadow mb-6" x-show="indDivergent.length">
+                        <div class="table-container bg-white dark:bg-gray-800 rounded-lg shadow mb-6" x-show="indBySector(indDivergent).length">
                             <table class="text-sm">
                                 <thead><tr class="bg-gray-100 dark:bg-gray-700"><th class="px-3 py-2.5 text-left">#</th><th class="px-3 py-2.5 text-left">Company</th><th class="px-3 py-2.5 text-right">Financial</th><th class="px-3 py-2.5 text-right">Concall</th><th class="px-3 py-2.5 text-right">Combined</th><th class="px-3 py-2.5 text-right">Gap</th><th class="px-3 py-2.5 text-left">Stronger</th><th class="px-3 py-2.5 text-left">Signal</th></tr></thead>
                                 <tbody>
-                                    <template x-for="(r, i) in indDivergent" :key="i">
+                                    <template x-for="(r, i) in indBySector(indDivergent)" :key="i">
                                         <tr class="border-b dark:border-gray-700" :class="i % 2 ? 'bg-gray-50 dark:bg-gray-800/50' : ''">
                                             <td class="px-3 py-2 text-gray-500" x-text="i+1"></td>
                                             <td class="px-3 py-2 font-medium" x-text="r.Company"></td>
@@ -745,15 +824,15 @@
                                 </tbody>
                             </table>
                         </div>
-                        <p x-show="!indDivergent.length" class="text-gray-500 text-sm mb-6">No divergent stocks found.</p>
+                        <p x-show="!indBySector(indDivergent).length" class="text-gray-500 text-sm mb-6">No divergent stocks found.</p>
 
                         <!-- Full Comparison -->
                         <h3 class="font-semibold mb-2">Full Comparison — All Companies</h3>
-                        <div class="table-container bg-white dark:bg-gray-800 rounded-lg shadow" x-show="indComparison.length">
+                        <div class="table-container bg-white dark:bg-gray-800 rounded-lg shadow" x-show="indBySector(indComparison).length">
                             <table class="text-sm">
                                 <thead><tr class="bg-gray-100 dark:bg-gray-700"><th class="px-3 py-2.5 text-left">#</th><th class="px-3 py-2.5 text-left">Company</th><th class="px-3 py-2.5 text-right">Financial</th><th class="px-3 py-2.5 text-right">Concall</th><th class="px-3 py-2.5 text-right">Combined</th><th class="px-3 py-2.5 text-right">Gap</th><th class="px-3 py-2.5 text-left">Stronger</th><th class="px-3 py-2.5 text-left">Signal</th></tr></thead>
                                 <tbody>
-                                    <template x-for="(r, i) in indComparison" :key="i">
+                                    <template x-for="(r, i) in indBySector(indComparison)" :key="i">
                                         <tr class="border-b dark:border-gray-700" :class="i % 2 ? 'bg-gray-50 dark:bg-gray-800/50' : ''">
                                             <td class="px-3 py-2 text-gray-500" x-text="i+1"></td>
                                             <td class="px-3 py-2 font-medium" x-text="r.Company"></td>
@@ -790,7 +869,7 @@
                         </div>
 
                         <!-- Missing scores -->
-                        <template x-if="indMissing.length">
+                        <template x-if="indBySector(indMissing).length">
                             <div>
                                 <h3 class="font-semibold mb-2">Companies Missing a Score</h3>
                                 <p class="text-xs text-gray-500 mb-3">These companies have only one of the two scores.</p>
@@ -798,7 +877,7 @@
                                     <table class="text-sm">
                                         <thead><tr class="bg-gray-100 dark:bg-gray-700"><th class="px-4 py-2.5 text-left">Company</th><th class="px-4 py-2.5 text-right">Financial</th><th class="px-4 py-2.5 text-right">Concall</th></tr></thead>
                                         <tbody>
-                                            <template x-for="(r, i) in indMissing" :key="i">
+                                            <template x-for="(r, i) in indBySector(indMissing)" :key="i">
                                                 <tr class="border-b dark:border-gray-700" :class="i % 2 ? 'bg-gray-50 dark:bg-gray-800/50' : ''">
                                                     <td class="px-4 py-2" x-text="r.Company"></td>
                                                     <td class="px-4 py-2 text-right" x-text="r['Financial Score'] || '—'"></td>
@@ -820,11 +899,12 @@
                         </div>
                         <div class="table-container bg-white dark:bg-gray-800 rounded-lg shadow">
                             <table class="text-sm">
-                                <thead><tr class="bg-gray-100 dark:bg-gray-700"><th class="px-3 py-2.5 text-left">Company</th><th class="px-3 py-2.5 text-right">Financial</th><th class="px-3 py-2.5 text-right">Concall</th><th class="px-3 py-2.5 text-right">Combined</th><th class="px-3 py-2.5 text-left">Tier</th><th class="px-3 py-2.5 text-left">Signal</th><th class="px-3 py-2.5 text-center">Generated</th></tr></thead>
+                                <thead><tr class="bg-gray-100 dark:bg-gray-700"><th class="px-3 py-2.5 text-left">Company</th><th class="px-3 py-2.5 text-left">Sector</th><th class="px-3 py-2.5 text-right">Financial</th><th class="px-3 py-2.5 text-right">Concall</th><th class="px-3 py-2.5 text-right">Combined</th><th class="px-3 py-2.5 text-left">Tier</th><th class="px-3 py-2.5 text-left">Signal</th><th class="px-3 py-2.5 text-center">Generated</th></tr></thead>
                                 <tbody>
-                                    <template x-for="(r, i) in indAllData" :key="i">
+                                    <template x-for="(r, i) in indSectorRows" :key="i">
                                         <tr class="border-b dark:border-gray-700" :class="i % 2 ? 'bg-gray-50 dark:bg-gray-800/50' : ''">
                                             <td class="px-3 py-2" x-text="r.Company"></td>
+                                            <td class="px-3 py-2 text-xs text-gray-500" x-text="r.Sector"></td>
                                             <td class="px-3 py-2 text-right" x-text="r['Financial Score'] || '—'"></td>
                                             <td class="px-3 py-2 text-right" x-text="r['Concall Score'] || '—'"></td>
                                             <td class="px-3 py-2 text-right" x-text="r['Combined Score'] || '—'"></td>
@@ -1109,24 +1189,49 @@
                         <div class="grid grid-cols-4 gap-4 mb-5">
                             <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow text-center">
                                 <p class="text-xs text-gray-500">Companies</p>
-                                <p class="text-2xl font-bold text-excellent" x-text="Object.keys(fm_indFiles).length"></p>
+                                <p class="text-2xl font-bold text-excellent" x-text="fmIndFiltered().length + (fmIndFiltered().length !== Object.keys(fm_indFiles).length ? ' / ' + Object.keys(fm_indFiles).length : '')"></p>
                             </div>
                             <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow text-center">
                                 <p class="text-xs text-gray-500">Analysis Files</p>
-                                <p class="text-2xl font-bold" x-text="Object.values(fm_indFiles).filter(f => f.main).length"></p>
+                                <p class="text-2xl font-bold" x-text="fmIndFiltered().filter(([, f]) => f.main).length"></p>
                             </div>
                             <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow text-center">
                                 <p class="text-xs text-gray-500">Concall Files</p>
-                                <p class="text-2xl font-bold" x-text="Object.values(fm_indFiles).filter(f => f.concall).length"></p>
+                                <p class="text-2xl font-bold" x-text="fmIndFiltered().filter(([, f]) => f.concall).length"></p>
                             </div>
                             <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow text-center">
                                 <p class="text-xs text-gray-500">Score Files</p>
-                                <p class="text-2xl font-bold" x-text="Object.values(fm_indFiles).filter(f => f.concall_score).length"></p>
+                                <p class="text-2xl font-bold" x-text="fmIndFiltered().filter(([, f]) => f.concall_score).length"></p>
                             </div>
                         </div>
 
-                        <!-- Search + Table -->
+                        <!-- Search + Date filter + Table -->
                         <input type="text" x-model="fm_indSearch" placeholder="Search companies..." class="w-full px-3 py-1.5 text-sm border dark:border-gray-600 rounded mb-3 bg-gray-50 dark:bg-gray-700">
+                        <div class="flex flex-wrap items-end gap-3 mb-3 text-sm">
+                            <div>
+                                <label class="block text-xs font-medium mb-1">Date of</label>
+                                <select x-model="fm_indDateField" class="px-2 py-1.5 border dark:border-gray-600 rounded bg-gray-50 dark:bg-gray-700">
+                                    <option value="latest">Latest file</option>
+                                    <option value="main">Analysis (.txt)</option>
+                                    <option value="concall">Concall (_concall.txt)</option>
+                                    <option value="concall_score">Score (_concall_score.txt)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1">From</label>
+                                <input type="date" x-model="fm_indDateFrom" :max="fm_indDateTo || null" class="px-2 py-1 border dark:border-gray-600 rounded bg-gray-50 dark:bg-gray-700">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1">To</label>
+                                <input type="date" x-model="fm_indDateTo" :min="fm_indDateFrom || null" class="px-2 py-1 border dark:border-gray-600 rounded bg-gray-50 dark:bg-gray-700">
+                            </div>
+                            <div class="flex gap-1">
+                                <template x-for="days in [7, 30, 90]" :key="days">
+                                    <button @click="fmIndSetLastDays(days)" class="px-2 py-1.5 text-xs border dark:border-gray-600 rounded hover:bg-gray-100 dark:hover:bg-gray-700" x-text="'Last ' + days + 'd'"></button>
+                                </template>
+                                <button x-show="fm_indDateFrom || fm_indDateTo" @click="fm_indDateFrom = ''; fm_indDateTo = ''" class="px-2 py-1.5 text-xs text-red-600 border border-red-300 rounded hover:bg-red-50 dark:hover:bg-gray-700">Clear dates</button>
+                            </div>
+                        </div>
                         <div class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-auto mb-5" style="max-height:280px">
                             <table class="w-full text-sm">
                                 <thead class="bg-gray-50 dark:bg-gray-700 sticky top-0 text-xs">
@@ -1135,17 +1240,18 @@
                                         <th class="text-center px-3 py-2">Analysis (.txt)</th>
                                         <th class="text-center px-3 py-2">Concall (_concall.txt)</th>
                                         <th class="text-center px-3 py-2">Score (_concall_score.txt)</th>
-                                        <th class="text-center px-3 py-2">Generated</th>
+                                        <th class="text-center px-3 py-2" x-text="{latest: 'Latest File Date', main: 'Analysis Date', concall: 'Concall Date', concall_score: 'Score Date'}[fm_indDateField]"></th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <template x-for="[company, files] in Object.entries(fm_indFiles).filter(([k]) => !fm_indSearch || k.toLowerCase().includes(fm_indSearch.toLowerCase())).sort(([a],[b]) => a.localeCompare(b))" :key="company">
+                                    <tr x-show="fmIndFiltered().length === 0"><td colspan="5" class="px-3 py-3 text-center text-gray-500">No companies match the current filters.</td></tr>
+                                    <template x-for="[company, files] in fmIndFiltered()" :key="company">
                                         <tr class="border-t dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-750">
                                             <td class="px-3 py-1.5 font-medium" x-text="company"></td>
                                             <td class="text-center px-3 py-1.5" x-text="files.main ? '✅' : '❌'"></td>
                                             <td class="text-center px-3 py-1.5" x-text="files.concall ? '✅' : '❌'"></td>
                                             <td class="text-center px-3 py-1.5" x-text="files.concall_score ? '✅' : '❌'"></td>
-                                            <td class="text-center px-3 py-1.5 text-xs text-gray-500" x-text="files.main_date || '—'"></td>
+                                            <td class="text-center px-3 py-1.5 text-xs text-gray-500" x-text="fmIndDate(files) || '—'"></td>
                                         </tr>
                                     </template>
                                 </tbody>
@@ -1160,7 +1266,7 @@
                                     <label class="text-xs font-medium">Select Company</label>
                                     <select x-model="fm_indSelectedCompany" @change="fm_indSelectedTypes = []; fm_indStatus = null" class="w-full mt-1 px-2 py-1.5 text-sm border dark:border-gray-600 rounded bg-gray-50 dark:bg-gray-700">
                                         <option value="">— select —</option>
-                                        <template x-for="company in Object.keys(fm_indFiles).sort()" :key="company">
+                                        <template x-for="[company] in fmIndFiltered()" :key="company">
                                             <option :value="company" x-text="company"></option>
                                         </template>
                                     </select>
@@ -1208,19 +1314,45 @@
                         <div class="grid grid-cols-4 gap-4 mb-5">
                             <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow text-center">
                                 <p class="text-xs text-gray-500">Sectors</p>
-                                <p class="text-2xl font-bold text-excellent" x-text="Object.keys(fm_sectorFiles).length"></p>
+                                <p class="text-2xl font-bold text-excellent" x-text="fmSfSectors().length + (fmSfSectors().length !== Object.keys(fm_sectorFiles).length ? ' / ' + Object.keys(fm_sectorFiles).length : '')"></p>
                             </div>
                             <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow text-center">
                                 <p class="text-xs text-gray-500">Companies</p>
-                                <p class="text-2xl font-bold" x-text="Object.values(fm_sectorFiles).reduce((t,s) => t + Object.keys(s.companies).length, 0)"></p>
+                                <p class="text-2xl font-bold" x-text="fmSfSectors().reduce((t,s) => t + fmSfCompanies(s).length, 0)"></p>
                             </div>
                             <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow text-center">
                                 <p class="text-xs text-gray-500">Analysis Files</p>
-                                <p class="text-2xl font-bold" x-text="Object.values(fm_sectorFiles).reduce((t,s) => t + Object.values(s.companies).filter(c => c.main).length, 0)"></p>
+                                <p class="text-2xl font-bold" x-text="fmSfSectors().reduce((t,s) => t + fmSfCompanies(s).filter(([, c]) => c.main).length, 0)"></p>
                             </div>
                             <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow text-center">
                                 <p class="text-xs text-gray-500">Score Files</p>
-                                <p class="text-2xl font-bold" x-text="Object.values(fm_sectorFiles).reduce((t,s) => t + Object.values(s.companies).filter(c => c.score).length, 0)"></p>
+                                <p class="text-2xl font-bold" x-text="fmSfSectors().reduce((t,s) => t + fmSfCompanies(s).filter(([, c]) => c.score).length, 0)"></p>
+                            </div>
+                        </div>
+
+                        <!-- Date filter -->
+                        <div class="flex flex-wrap items-end gap-3 mb-3 text-sm">
+                            <div>
+                                <label class="block text-xs font-medium mb-1">Date of</label>
+                                <select x-model="fm_sfDateField" class="px-2 py-1.5 border dark:border-gray-600 rounded bg-gray-50 dark:bg-gray-700">
+                                    <option value="latest">Latest file</option>
+                                    <option value="main">Analysis (.txt)</option>
+                                    <option value="score">Score (_Score.txt)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1">From</label>
+                                <input type="date" x-model="fm_sfDateFrom" :max="fm_sfDateTo || null" class="px-2 py-1 border dark:border-gray-600 rounded bg-gray-50 dark:bg-gray-700">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1">To</label>
+                                <input type="date" x-model="fm_sfDateTo" :min="fm_sfDateFrom || null" class="px-2 py-1 border dark:border-gray-600 rounded bg-gray-50 dark:bg-gray-700">
+                            </div>
+                            <div class="flex gap-1">
+                                <template x-for="days in [7, 30, 90]" :key="days">
+                                    <button @click="fmSfSetLastDays(days)" class="px-2 py-1.5 text-xs border dark:border-gray-600 rounded hover:bg-gray-100 dark:hover:bg-gray-700" x-text="'Last ' + days + 'd'"></button>
+                                </template>
+                                <button x-show="fmSfDateActive()" @click="fm_sfDateFrom = ''; fm_sfDateTo = ''" class="px-2 py-1.5 text-xs text-red-600 border border-red-300 rounded hover:bg-red-50 dark:hover:bg-gray-700">Clear dates</button>
                             </div>
                         </div>
 
@@ -1229,8 +1361,8 @@
                             <label class="text-xs font-medium">Select Sector</label>
                             <select x-model="fm_selectedSector" @change="fm_sfSelectedTypes = []; fm_sfCoSelectedCompany = ''; fm_sfCoSelectedTypes = []; fm_sfConfirmText = ''; fm_sfStatus = null" class="w-full mt-1 px-2 py-1.5 text-sm border dark:border-gray-600 rounded bg-gray-50 dark:bg-gray-700">
                                 <option value="">— select —</option>
-                                <template x-for="sector in Object.keys(fm_sectorFiles).sort()" :key="sector">
-                                    <option :value="sector" x-text="sector"></option>
+                                <template x-for="sector in fmSfSectors()" :key="sector">
+                                    <option :value="sector" x-text="fmSfDateActive() ? sector + ' (' + fmSfCompanies(sector).length + ' matching)' : sector"></option>
                                 </template>
                             </select>
                         </div>
@@ -1241,9 +1373,12 @@
                                 <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
                                     <h3 class="font-semibold mb-3">Sector-Level Files</h3>
                                     <div class="flex gap-6 mb-3 text-sm">
-                                        <span x-text="'CSV: ' + (fm_sectorFiles[fm_selectedSector].csv ? '✅' : '❌')"></span>
-                                        <span x-text="'JSON: ' + (fm_sectorFiles[fm_selectedSector].json ? '✅' : '❌')"></span>
-                                        <span x-text="'Progress: ' + (fm_sectorFiles[fm_selectedSector].progress ? '✅' : '❌')"></span>
+                                        <template x-for="[key, label] in [['csv','CSV'],['json','JSON'],['progress','Progress']]" :key="key">
+                                            <span>
+                                                <span x-text="label + ': ' + (fm_sectorFiles[fm_selectedSector][key] ? '✅' : '❌')"></span>
+                                                <span class="text-xs text-gray-500" x-show="fm_sectorFiles[fm_selectedSector][key + '_date']" x-text="'(' + fm_sectorFiles[fm_selectedSector][key + '_date'] + ')'"></span>
+                                            </span>
+                                        </template>
                                     </div>
                                     <div class="flex gap-5 flex-wrap mb-3">
                                         <label class="flex items-center gap-2 text-sm" x-show="fm_sectorFiles[fm_selectedSector].csv">
@@ -1285,14 +1420,17 @@
                                                     <th class="text-left px-3 py-2">Company</th>
                                                     <th class="text-center px-3 py-2">Analysis (.txt)</th>
                                                     <th class="text-center px-3 py-2">Score (_Score.txt)</th>
+                                                    <th class="text-center px-3 py-2" x-text="{latest: 'Latest File Date', main: 'Analysis Date', score: 'Score Date'}[fm_sfDateField]"></th>
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                <template x-for="[co, files] in Object.entries(fm_sectorFiles[fm_selectedSector].companies).sort(([a],[b]) => a.localeCompare(b))" :key="co">
+                                                <tr x-show="fmSfCompanies(fm_selectedSector).length === 0"><td colspan="4" class="px-3 py-3 text-center text-gray-500">No companies match the current date filter.</td></tr>
+                                                <template x-for="[co, files] in fmSfCompanies(fm_selectedSector)" :key="co">
                                                     <tr class="border-t dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-750">
                                                         <td class="px-3 py-1.5 font-medium" x-text="co"></td>
                                                         <td class="text-center px-3 py-1.5" x-text="files.main ? '✅' : '❌'"></td>
                                                         <td class="text-center px-3 py-1.5" x-text="files.score ? '✅' : '❌'"></td>
+                                                        <td class="text-center px-3 py-1.5 text-xs text-gray-500" x-text="fmSfDate(files) || '—'"></td>
                                                     </tr>
                                                 </template>
                                             </tbody>
@@ -1304,7 +1442,7 @@
                                             <label class="text-xs font-medium">Select Company</label>
                                             <select x-model="fm_sfCoSelectedCompany" @change="fm_sfCoSelectedTypes = []" class="w-full mt-1 px-2 py-1.5 text-sm border dark:border-gray-600 rounded bg-gray-50 dark:bg-gray-700">
                                                 <option value="">— select —</option>
-                                                <template x-for="co in Object.keys(fm_sectorFiles[fm_selectedSector].companies).sort()" :key="co">
+                                                <template x-for="[co] in fmSfCompanies(fm_selectedSector)" :key="co">
                                                     <option :value="co" x-text="co"></option>
                                                 </template>
                                             </select>
@@ -1384,6 +1522,12 @@ function app() {
         indMaxScore: 100,
         indTopN: 15,
         indAllData: [],
+        indSectorList: [],
+        indSelectedSectors: [],
+        indSectorSelectAll: true,
+        indDrillSector: '',
+        indDrillMin: { 'Financial Score': 80, 'Concall Score': 80, 'Combined Score': 80 },
+        indDrillMax: { 'Financial Score': 100, 'Concall Score': 100, 'Combined Score': 100 },
         indComparison: [],
         indAligned: [],
         indDivergent: [],
@@ -1418,11 +1562,17 @@ function app() {
         fm_tab: 'individual',
         fm_indFiles: {},
         fm_indSearch: '',
+        fm_indDateField: 'latest',
+        fm_indDateFrom: '',
+        fm_indDateTo: '',
         fm_indSelectedCompany: '',
         fm_indSelectedTypes: [],
         fm_indStatus: null,
         fm_sectorFiles: {},
         fm_selectedSector: '',
+        fm_sfDateField: 'latest',
+        fm_sfDateFrom: '',
+        fm_sfDateTo: '',
         fm_sfSelectedTypes: [],
         fm_sfConfirmText: '',
         fm_sfCoSelectedCompany: '',
@@ -1476,9 +1626,39 @@ function app() {
             if (!data.length) return '—';
             return Math.max(...data.map(d => d.score));
         },
+        get indSectorRows() {
+            const sel = new Set(this.indSelectedSectors);
+            return this.indAllData.filter(r => sel.has(r.Sector));
+        },
+        get indSectorCompanies() {
+            return new Set(this.indSectorRows.map(r => r.Company));
+        },
+        get indSectorCounts() {
+            const c = {};
+            for (const r of this.indAllData) c[r.Sector] = (c[r.Sector] || 0) + 1;
+            return c;
+        },
+        indBySector(rows) {
+            const cos = this.indSectorCompanies;
+            return rows.filter(r => cos.has(r.Company));
+        },
+        get indDrillData() {
+            const keys = ['Financial Score', 'Concall Score', 'Combined Score'];
+            return this.indAllData.filter(r => {
+                if (this.indDrillSector && r.Sector !== this.indDrillSector) return false;
+                return keys.every(k => {
+                    const v = r[k];
+                    return v !== '' && v != null && v >= this.indDrillMin[k] && v <= this.indDrillMax[k];
+                });
+            }).sort((a, b) => b['Combined Score'] - a['Combined Score']);
+        },
+        resetIndDrill() {
+            this.indDrillMin = { 'Financial Score': 80, 'Concall Score': 80, 'Combined Score': 80 };
+            this.indDrillMax = { 'Financial Score': 100, 'Concall Score': 100, 'Combined Score': 100 };
+        },
         get indFilteredData() {
             const st = this.indScoreType;
-            return this.indAllData.filter(r => {
+            return this.indSectorRows.filter(r => {
                 const v = r[st];
                 return v !== '' && v !== null && v !== undefined && v >= this.indMinScore && v <= this.indMaxScore;
             }).sort((a, b) => (b[st] || 0) - (a[st] || 0));
@@ -1498,7 +1678,7 @@ function app() {
             return Math.max(...vals);
         },
         get indMissingCount() {
-            return this.indAllData.filter(r => r['Combined Score'] === '' || r['Combined Score'] === null || r['Combined Score'] === undefined).length;
+            return this.indSectorRows.filter(r => r['Combined Score'] === '' || r['Combined Score'] === null || r['Combined Score'] === undefined).length;
         },
         get indTopPerformers() {
             return this.indAllData.filter(r => r['Combined Score'] && r['Combined Score'] !== '').sort((a, b) => b['Combined Score'] - a['Combined Score']).slice(0, 5);
@@ -1589,13 +1769,14 @@ function app() {
             this.loading.individual = true;
             this.errors.individual = null;
             try {
-                const [scoresRes, compRes, alignRes, divRes, missRes, tierRes] = await Promise.all([
+                const [scoresRes, compRes, alignRes, divRes, missRes, tierRes, sectorsRes] = await Promise.all([
                     this.fetchJSON('/api/individual/scores'),
                     this.fetchJSON('/api/individual/comparison'),
                     this.fetchJSON('/api/individual/aligned'),
                     this.fetchJSON('/api/individual/divergent'),
                     this.fetchJSON('/api/individual/missing'),
                     this.fetchJSON('/api/individual/tier-summary'),
+                    this.fetchJSON('/api/individual/sectors'),
                 ]);
                 if (scoresRes?.error) { this.errors.individual = scoresRes.error; }
                 this.indAllData = scoresRes?.data || [];
@@ -1604,6 +1785,14 @@ function app() {
                 this.indDivergent = divRes?.data || [];
                 this.indMissing = missRes?.data || [];
                 this.indTierSummary = tierRes?.data || {};
+                // Keep the user's sector choice across refreshes; newly seen sectors start selected
+                const prevList = new Set(this.indSectorList);
+                const newList = sectorsRes?.sectors || [];
+                this.indSelectedSectors = this.indSectorList.length
+                    ? newList.filter(s => !prevList.has(s) || this.indSelectedSectors.includes(s))
+                    : [...newList];
+                this.indSectorList = newList;
+                this.indSectorSelectAll = this.indSelectedSectors.length === newList.length;
             } catch (e) { this.errors.individual = 'Failed to load individual stock data.'; }
             this.loading.individual = false;
         },
@@ -1623,6 +1812,19 @@ function app() {
         async refreshIndividualData() {
             await this.fetchJSON('/api/individual/refresh');
             await this.loadIndividualData();
+        },
+
+        toggleAllIndSectors() {
+            this.indSelectedSectors = this.indSectorSelectAll ? [...this.indSectorList] : [];
+        },
+
+        async loadIndTierSummary() {
+            const all = this.indSelectedSectors.length === this.indSectorList.length;
+            const qs = all ? '' : '?' + (this.indSelectedSectors.length
+                ? this.indSelectedSectors.map(s => 'sector=' + encodeURIComponent(s)).join('&')
+                : 'sector=');
+            const res = await this.fetchJSON('/api/individual/tier-summary' + qs);
+            this.indTierSummary = res?.data || {};
         },
 
         toggleAllSectors() {
@@ -1929,6 +2131,65 @@ function app() {
             this.fm_indSelectedTypes = [];
             if (res.deleted?.length) await this.loadIndividualFiles();
         },
+        // Date shown/filtered for a company, per the selected date field (ISO yyyy-mm-dd or null)
+        fmIndDate(files) {
+            if (this.fm_indDateField === 'latest') {
+                return [files.main_date, files.concall_date, files.concall_score_date].filter(Boolean).sort().pop() || null;
+            }
+            return files[this.fm_indDateField + '_date'] || null;
+        },
+        // [company, files] entries matching search + date range, sorted by name
+        fmIndFiltered() {
+            const q = this.fm_indSearch.toLowerCase();
+            const from = this.fm_indDateFrom, to = this.fm_indDateTo;
+            return Object.entries(this.fm_indFiles).filter(([k, files]) => {
+                if (q && !k.toLowerCase().includes(q)) return false;
+                if (!from && !to) return true;
+                const d = this.fmIndDate(files);
+                if (!d) return false;
+                return (!from || d >= from) && (!to || d <= to);
+            }).sort(([a], [b]) => a.localeCompare(b));
+        },
+        fmIndSetLastDays(days) {
+            this.fm_indDateFrom = this.fmIsoDaysAgo(days);
+            this.fm_indDateTo = '';
+        },
+        // Local-time ISO date (yyyy-mm-dd) for N days ago
+        fmIsoDaysAgo(days) {
+            const d = new Date();
+            d.setDate(d.getDate() - days);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        },
+        // Date shown/filtered for a sector company, per the selected date field
+        fmSfDate(files) {
+            if (this.fm_sfDateField === 'latest') {
+                return [files.main_date, files.score_date].filter(Boolean).sort().pop() || null;
+            }
+            return files[this.fm_sfDateField + '_date'] || null;
+        },
+        fmSfDateActive() {
+            return !!(this.fm_sfDateFrom || this.fm_sfDateTo);
+        },
+        // [company, files] entries of one sector matching the date range, sorted by name
+        fmSfCompanies(sector) {
+            const companies = this.fm_sectorFiles[sector]?.companies || {};
+            const from = this.fm_sfDateFrom, to = this.fm_sfDateTo;
+            return Object.entries(companies).filter(([, files]) => {
+                if (!from && !to) return true;
+                const d = this.fmSfDate(files);
+                if (!d) return false;
+                return (!from || d >= from) && (!to || d <= to);
+            }).sort(([a], [b]) => a.localeCompare(b));
+        },
+        // Sector names with at least one matching company (all sectors when no date filter)
+        fmSfSectors() {
+            return Object.keys(this.fm_sectorFiles).sort()
+                .filter(s => !this.fmSfDateActive() || this.fmSfCompanies(s).length > 0);
+        },
+        fmSfSetLastDays(days) {
+            this.fm_sfDateFrom = this.fmIsoDaysAgo(days);
+            this.fm_sfDateTo = '';
+        },
         async loadSectorFiles() {
             const res = await this.fetchJSON('/api/sector/files');
             this.fm_sectorFiles = res?.sectors || {};
@@ -1996,6 +2257,10 @@ function app() {
                 const dirty = (group) => { if (this.modelApplied[group]) { this.modelApplied[group] = false; this.modelMsg[group] = 'Changed — click Submit to apply'; } };
                 ['sp_modelScreener', 'sp_modelScore', 'sp_modelJson'].forEach(k => this.$watch(k, () => dirty('sector')));
                 this.$watch('ip_models', () => dirty('individual'));
+            });
+            this.$watch('indSelectedSectors', () => {
+                this.indSectorSelectAll = this.indSelectedSectors.length === this.indSectorList.length;
+                this.loadIndTierSummary();
             });
             await Promise.all([this.loadSectorData(), this.loadIndividualData()]);
             this.loading.dashboard = false;

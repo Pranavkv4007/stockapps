@@ -20,6 +20,8 @@ SECTOR_DIR = os.path.join(HUB_ROOT, "Sector")
 INDIVIDUAL_DIR = os.path.join(HUB_ROOT, "Individual_Stocks")
 SCORES_JSON = os.path.join(HUB_ROOT, "scores.json")
 COMBINED_CSV = os.path.join(SECTOR_DIR, "Sector_Combined.csv")
+# Append-only {Sector folder: [companies]} map built from Sector/ (see sector_map_service.py)
+SECTOR_MAP_JSON = os.path.join(HUB_ROOT, "sector_map.json")
 
 # Score tier thresholds and colors
 TIER_THRESHOLDS = [

@@ -8,6 +8,7 @@ import pandas as pd
 import os
 import io
 import shutil
+import datetime
 
 from backend.services.sector_service import (
     run_csv_combiner,
@@ -159,29 +160,44 @@ def refresh():
 # ── File Manager endpoints ────────────────────────────────────────────────────
 
 def _scan_sector_folder(sector_name: str) -> dict | None:
-    """Scan a single sector folder and return file presence info."""
+    """Scan a single sector folder and return file presence info + modification dates."""
     sector_path = os.path.join(SECTOR_DIR, sector_name)
     if not os.path.isdir(sector_path):
         return None
-    info: dict = {"companies": {}, "csv": False, "json": False, "progress": False}
+    info: dict = {
+        "companies": {}, "csv": False, "json": False, "progress": False,
+        "csv_date": None, "json_date": None, "progress_date": None,
+    }
+
+    def _newer(current, new):
+        return new if current is None or new > current else current
+
     for filename in sorted(os.listdir(sector_path)):
         filepath = os.path.join(sector_path, filename)
         if not os.path.isfile(filepath):
             continue
+        mtime = datetime.date.fromtimestamp(os.path.getmtime(filepath)).isoformat()
         if filename == "progress.json":
-            info["progress"] = True
+            key, company = "progress", None
         elif filename.endswith(".csv"):
-            info["csv"] = True
+            key, company = "csv", None
         elif filename.endswith(".json"):
-            info["json"] = True
+            key, company = "json", None
         elif filename.endswith("_Score.txt"):
-            company = filename[: -len("_Score.txt")]
-            info["companies"].setdefault(company, {"main": False, "score": False})
-            info["companies"][company]["score"] = True
+            key, company = "score", filename[: -len("_Score.txt")]
         elif filename.endswith(".txt"):
-            company = filename[: -len(".txt")]
-            info["companies"].setdefault(company, {"main": False, "score": False})
-            info["companies"][company]["main"] = True
+            key, company = "main", filename[: -len(".txt")]
+        else:
+            continue
+        if company is None:
+            info[key] = True
+            info[f"{key}_date"] = _newer(info[f"{key}_date"], mtime)
+        else:
+            entry = info["companies"].setdefault(company, {
+                "main": False, "score": False, "main_date": None, "score_date": None,
+            })
+            entry[key] = True
+            entry[f"{key}_date"] = mtime
     return info
 
 

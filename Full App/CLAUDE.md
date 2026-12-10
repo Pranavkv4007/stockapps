@@ -49,6 +49,7 @@ Full App/
 - `GET /api/export-all` — ZIP download of all data
 - `GET /api/sector/combined|all|summary|sectors|detail/{name}|download/*`
 - `GET /api/individual/scores|comparison|aligned|divergent|missing|tier-summary|download/*|freshness`
+- `GET /api/individual/sectors` — sectors present among analysed stocks + raw `sector_map.json`; `/scores` rows carry a `Sector` field (`Unmapped` if absent) and `/tier-summary` accepts repeated `?sector=`
 
 ### Pipeline APIs (execute LLM pipelines)
 - `POST /api/pipeline/sector/start` — start sector pipeline (body: url, models, prompts)
@@ -84,6 +85,7 @@ Modules: Dashboard, Sector Screener, Individual Stocks, Pipeline Runner
 - `SECTOR_DIR` → `../Sector/` (relative to Full App)
 - `INDIVIDUAL_DIR` → `../Individual_Stocks/`
 - `SCORES_JSON` → `../scores.json`
+- `SECTOR_MAP_JSON` → `../sector_map.json` — `{Sector folder: [company files]}`, built by scanning `Sector/` on load (`sector_map_service.py`). Append-only: existing entries never change, new companies are added. Drives the Individual Stocks sector filter
 - Overridable via `STOCK_HUB_ROOT` env var or `.env` file in project root
 
 ## Critical: Do NOT Change
