@@ -12,6 +12,7 @@ import os
 import re
 import json
 import time
+import hashlib
 import requests
 import pandas as pd
 from datetime import datetime
@@ -61,7 +62,8 @@ def get_openai_client():
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         return None
-    return OpenAI(api_key=api_key)
+    # SDK default is 2 retries (backoff on 408/409/429/5xx); one more for long pipeline runs.
+    return OpenAI(api_key=api_key, max_retries=3)
 
 
 @st.cache_resource
@@ -70,8 +72,29 @@ def get_gemini_client():
     if not api_key:
         return None
     from google import genai
+    from google.genai import types
 
-    return genai.Client(api_key=api_key)
+    # google-genai never retries by default (retry_options=None); retry transient 429/5xx
+    # so a rate-limit blip doesn't fail a company mid-phase.
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=4)),
+    )
+
+
+def _cache_key(system_text):
+    """Stable OpenAI prompt_cache_key per system prompt: routes requests sharing that
+    prefix to the same prompt cache (routing metadata only — model input unchanged)."""
+    return "appslink-" + hashlib.sha1((system_text or "").encode("utf-8")).hexdigest()[:16]
+
+
+def _gemini_text(response):
+    """All text parts of the first candidate (thought parts excluded). The previous
+    parts[0] access dropped any text after the first part."""
+    text = response.text
+    if text is None:
+        raise ValueError("Gemini returned no text.")
+    return text
 
 
 # ============================================================================
@@ -146,23 +169,16 @@ def llm(system_prompt, user_prompt, model_name):
                 model=GEMINI_MODEL,
                 contents=[{"role": "user", "parts": [{"text": prompts}]}],
             )
-            return response.candidates[0].content.parts[0].text
-        case "openai":
+            return _gemini_text(response)
+        case "openai" | "gpt4o":
             openai_client = get_openai_client()
             if openai_client is None:
                 raise ValueError("OPENAI_API_KEY is not set.")
             prompts = build_prompt(system_prompt, user_prompt, "openai")
             response = openai_client.chat.completions.create(
-                model=OPENAI_MODEL, messages=prompts
-            )
-            return response.choices[0].message.content
-        case "gpt4o":
-            openai_client = get_openai_client()
-            if openai_client is None:
-                raise ValueError("OPENAI_API_KEY is not set.")
-            prompts = build_prompt(system_prompt, user_prompt, "openai")
-            response = openai_client.chat.completions.create(
-                model=GPT4O, messages=prompts
+                model=GPT4O if model_name == "gpt4o" else OPENAI_MODEL,
+                messages=prompts,
+                prompt_cache_key=_cache_key(prompts[0]["content"]),
             )
             return response.choices[0].message.content
         case _:
@@ -182,31 +198,19 @@ def llm_json(system_prompt, user_prompt, model_name="openai"):
                 contents=[{"role": "user", "parts": [{"text": prompt}]}],
                 config={"response_mime_type": "application/json"},
             )
-            return response.candidates[0].content.parts[0].text
-        case "openai":
+            return _gemini_text(response)
+        case "openai" | "gpt4o":
             openai_client = get_openai_client()
             if openai_client is None:
                 raise ValueError("OPENAI_API_KEY is not set.")
             response = openai_client.chat.completions.create(
-                model=OPENAI_MODEL,
+                model=GPT4O if model_name == "gpt4o" else OPENAI_MODEL,
                 messages=[
                     {"role": "system", "content": system_prompt + NON_INTERACTIVE},
                     {"role": "user", "content": user_prompt},
                 ],
                 response_format={"type": "json_object"},
-            )
-            return response.choices[0].message.content
-        case "gpt4o":
-            openai_client = get_openai_client()
-            if openai_client is None:
-                raise ValueError("OPENAI_API_KEY is not set.")
-            response = openai_client.chat.completions.create(
-                model=GPT4O,
-                messages=[
-                    {"role": "system", "content": system_prompt + NON_INTERACTIVE},
-                    {"role": "user", "content": user_prompt},
-                ],
-                response_format={"type": "json_object"},
+                prompt_cache_key=_cache_key(system_prompt + NON_INTERACTIVE),
             )
             return response.choices[0].message.content
         case _:
