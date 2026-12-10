@@ -6,6 +6,7 @@ Replaces Streamlit-cached clients with lazy singletons.
 import os
 import re
 import json
+import hashlib
 
 from backend.services.prompts import NON_INTERACTIVE
 from backend.config import OPENAI_MODEL, GPT4O, GEMINI_MODEL, CLAUDE_HAIKU, CLAUDE_SONNET, CLAUDE_OPUS, GEMINI_FLASH_LITE, GEMINI_FLASH, GEMINI_PRO, MODEL_IDS
@@ -23,7 +24,8 @@ def get_openai_client():
         api_key = os.getenv("OPENAI_API_KEY")
         if not api_key:
             return None
-        _openai_client = OpenAI(api_key=api_key)
+        # SDK default is 2 retries (exponential backoff on 408/409/429/5xx); one more for long pipeline runs.
+        _openai_client = OpenAI(api_key=api_key, max_retries=3)
     return _openai_client
 
 
@@ -34,8 +36,38 @@ def get_gemini_client():
         if not api_key:
             return None
         from google import genai
-        _gemini_client = genai.Client(api_key=api_key)
+        from google.genai import types
+        # google-genai never retries by default (retry_options=None); retry transient 429/5xx
+        # so a rate-limit blip doesn't push a step into its fallback path.
+        _gemini_client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=4)),
+        )
     return _gemini_client
+
+
+def _cache_key(system_text: str) -> str:
+    """Stable OpenAI prompt_cache_key per system prompt: routes requests sharing that
+    prefix to the same prompt cache (routing metadata only — model input unchanged)."""
+    return "appslink-" + hashlib.sha1((system_text or "").encode("utf-8")).hexdigest()[:16]
+
+
+def _gemini_text(response) -> str:
+    """All text parts of the first candidate (thought parts excluded). The previous
+    parts[0] access dropped any text after the first part."""
+    text = response.text
+    if text is None:
+        raise ValueError("Gemini returned no text.")
+    return text
+
+
+# Exact alias -> model-id mappings previously inlined in llm() / llm_json().
+# NOTE: "gemini" -> GEMINI_MODEL here, unlike resolve_gemini_model_id ("gemini" -> GEMINI_FLASH).
+_GEMINI_IDS = {
+    "gemini-flash-lite": GEMINI_FLASH_LITE,
+    "gemini-flash": GEMINI_FLASH,
+    "gemini-pro": GEMINI_PRO,
+}
 
 
 def get_claude_client():
@@ -82,6 +114,7 @@ def _openai_chat(model_id, messages, **kwargs):
     openai_client = get_openai_client()
     if openai_client is None:
         raise ValueError("OPENAI_API_KEY is not set.")
+    kwargs.setdefault("prompt_cache_key", _cache_key(messages[0]["content"]))
     response = openai_client.chat.completions.create(model=model_id, messages=messages, **kwargs)
     text = response.choices[0].message.content
     if not (text or "").strip():
@@ -129,17 +162,12 @@ def llm(system_prompt, user_prompt, model_name):
             if gemini_client is None:
                 raise ValueError("GOOGLE_API_KEY is not set.")
             prompts = build_prompt(system_prompt, user_prompt, "gemini")
-            model_id = (
-                GEMINI_FLASH_LITE if model_name == "gemini-flash-lite" else
-                GEMINI_FLASH if model_name == "gemini-flash" else
-                GEMINI_PRO if model_name == "gemini-pro" else
-                GEMINI_MODEL
-            )
+            model_id = _GEMINI_IDS.get(model_name, GEMINI_MODEL)
             response = gemini_client.models.generate_content(
                 model=model_id,
                 contents=[{"role": "user", "parts": [{"text": prompts}]}],
             )
-            return response.candidates[0].content.parts[0].text
+            return _gemini_text(response)
         case "openai":
             prompts = build_prompt(system_prompt, user_prompt, "openai")
             return _openai_chat(OPENAI_MODEL, prompts)
@@ -173,12 +201,7 @@ def llm_json(system_prompt, user_prompt, model_name="gemini-flash"):
         gemini_client = get_gemini_client()
         if gemini_client is None:
             raise ValueError("GOOGLE_API_KEY is not set.")
-        model_id = (
-            GEMINI_FLASH_LITE if model_name == "gemini-flash-lite" else
-            GEMINI_PRO if model_name == "gemini-pro" else
-            GEMINI_FLASH if model_name == "gemini-flash" else
-            GEMINI_MODEL
-        )
+        model_id = _GEMINI_IDS.get(model_name, GEMINI_MODEL)
         config = types.GenerateContentConfig(
             response_mime_type="application/json",
             system_instruction=system_prompt + NON_INTERACTIVE,
@@ -188,7 +211,7 @@ def llm_json(system_prompt, user_prompt, model_name="gemini-flash"):
             contents=[{"role": "user", "parts": [{"text": user_prompt}]}],
             config=config,
         )
-        return response.candidates[0].content.parts[0].text
+        return _gemini_text(response)
     else:
         openai_client = get_openai_client()
         if openai_client is None:
@@ -247,12 +270,14 @@ def openai_llm_search(system_prompt, user_prompt, model_name="openai"):
         "search_context_size": "high",
         "user_location": {"type": "approximate", "country": "IN"},
     }]
+    cache_key = _cache_key(instructions)
     response = openai_client.responses.create(
         model=model_id,
         instructions=instructions,
         input=user_prompt,
         tools=tools,
         tool_choice="required",
+        prompt_cache_key=cache_key,
     )
     searched = any(item.type == "web_search_call" for item in response.output)
     text = response.output_text or ""
@@ -263,6 +288,7 @@ def openai_llm_search(system_prompt, user_prompt, model_name="openai"):
             previous_response_id=response.id,
             input=OPENAI_PROCEED_FOLLOWUP + " The output MUST include the markdown table(s) specified in the original request.",
             tools=tools,
+            prompt_cache_key=cache_key,
         )
         searched = searched or any(item.type == "web_search_call" for item in response.output)
         text = response.output_text or ""
