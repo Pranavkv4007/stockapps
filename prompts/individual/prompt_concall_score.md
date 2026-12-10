@@ -76,3 +76,17 @@ Credibility measures how management delivered on PAST targets. This section sepa
 - A row whose Actual Outcome is "Not yet reported" or whose Indicator is "⏳ Pending" has no actual: EXCLUDE it from the scoring table, Step A and Step B. Do NOT treat partial-year (H1, 9M) figures as the full-year actual.
 - Such rows are the input for the FORWARD GUIDANCE OUTLOOK section only.
 - SELF-CHECK: "Did any pending row get an Achievement % or enter Step A / Step B?" If so, remove it and recompute.
+
+### CRITICAL: SCORE MUST MATCH THE ACHIEVEMENT % BAND (additive, non-negotiable — apply to every row of the Scoring Table)
+- The Achievement Status and the Score are decided ONLY by the Achievement % in the same row, using the fixed bands from the system prompt: > 105% → Overachieved → 100; 95–105% (inclusive) → Achieved → 85; 85% to below 95% → Nearly Met → 60; < 85% → Missed → 30. The only exceptions are the caps already defined above (inferred value ≤ 65; qualitative event ≤ 85).
+- "Within the guided range", "met the lower bound", "rounding", or "close enough" never overrides the band. A range target is measured against its MIDPOINT.
+- If guidance was revised, use the latest revision made BEFORE the year's final quarter (a revision in the final quarter is hindsight; see the integrity check). Do NOT pick the initial target for one year and the revised target for another to suit the result.
+- The Actual Outcome must be a number present in the input. If the input does not state the actual for the metric that was guided (e.g. adjusted EBITDA margin guided, only reported OPM given), compare against the reported metric and say so, or mark the row ⚠️ UNVERIFIABLE — never write in an actual that is not in the input.
+- EXAMPLE: guidance 13%–16% growth (midpoint 14.5%), actual 13.3% → 91.7% → Nearly Met → 60, NOT "Achieved 85 (within range)". Exit run-rate guided $1.50B, actual $1.61B → 107.3% → Overachieved → 100, NOT 85.
+- SELF-CHECK: "For each scored row, does the Status and Score match the band of its Achievement % exactly, and does its Actual Outcome appear in the input?" If not, correct the row and recompute Step A and Step B.
+
+### CRITICAL: TIME-DECAY WEIGHT SUM CHECK (additive, non-negotiable — apply to Step B)
+- The divisor in Step B is the sum of the raw weights you actually listed — add them one by one. Every year from the 6th onward adds another 0.5.
+- Reference sums: 1 year = 1.50 · 2 = 2.75 · 3 = 3.75 · 4 = 4.55 · 5 = 5.20 · 6 = 5.70 · 7 = 6.20 · 8 = 6.70 · 9 = 7.20.
+- EXAMPLE: scored years FY20–FY26 (7 years) → raw 1.5 / 1.25 / 1.0 / 0.8 / 0.65 / 0.5 / 0.5 → sum 6.20 (NOT 5.70, which is the 6-year sum) → normalised 24.2% / 20.2% / 16.1% / 12.9% / 10.5% / 8.1% / 8.1%.
+- SELF-CHECK: "Does my divisor equal the reference sum for the number of years I scored, and do my normalised weights add to 100%?" If not, fix the divisor and recompute the final score.

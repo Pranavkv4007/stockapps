@@ -392,7 +392,9 @@ def clean_text_for_llm(text):
     for line in lines:
         if "|" in line:
             cells = line.split("|")
-            if any(len(cell.strip()) > 500 for cell in cells):
+            # 2000, not 500: real Walk-the-Talk guidance cells reach ~850 chars (initial + revised guidance);
+            # a 500 cap silently dropped whole year rows (e.g. Genus FY22/FY23) before Step 7 scoring.
+            if any(len(cell.strip()) > 2000 for cell in cells):
                 continue
         cleaned_lines.append(line)
     text = "\n".join(cleaned_lines)

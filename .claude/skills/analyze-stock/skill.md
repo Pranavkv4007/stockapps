@@ -131,6 +131,10 @@ New Products/Digital 15% | Other 10%
 
 Apply time decay (fixed; same rule as the pipeline Step 7): rank the scored years newest first — 1st 1.5x, 2nd 1.25x, 3rd 1.0x, 4th 0.8x, 5th 0.65x, 6th and older 0.5x — and normalise so the weights sum to 100%.
 
+**CRITICAL (same guards as pipeline Step 7, non-negotiable):**
+- Time-decay divisor = sum of the raw weights actually used: 1 yr 1.50 · 2 = 2.75 · 3 = 3.75 · 4 = 4.55 · 5 = 5.20 · 6 = 5.70 · 7 = 6.20 · 8 = 6.70 (each year past the 5th adds 0.5).
+- A row's points come ONLY from its Achievement % band above. "Within the guided range" never overrides the band; range targets use the midpoint. EXAMPLE: guided 13–16% (midpoint 14.5%), actual 13.3% → 91.7% → Nearly Met → 60.
+
 Output:
 ```
 CREDIBILITY SCORE: [X/100]
