@@ -1888,7 +1888,9 @@ function app() {
             window.scrollTo(0, 0);
             const res = await this.fetchJSON(`/api/individual/report/${encodeURIComponent(company)}`);
             if (this.rp_company !== company) return;  // a newer request superseded this one
-            if (!res || res.detail) this.rp_error = (res && res.detail) || 'Could not load this report.';
+            // Bare "Not Found" = the route itself is missing, i.e. the backend predates /api/individual/report
+            if (res && res.detail === 'Not Found') this.rp_error = 'The running backend has no report endpoint. Restart the Full App server (Ctrl+C, then start uvicorn again) and reopen this report.';
+            else if (!res || res.detail) this.rp_error = (res && res.detail) || 'Could not load this report.';
             else this.rp_data = res;
             this.rp_loading = false;
         },
