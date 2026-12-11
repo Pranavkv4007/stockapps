@@ -231,6 +231,34 @@ def get_files():
     return {"companies": _scan_individual_files()}
 
 
+@router.get("/report/{company}")
+def get_report(company: str):
+    """Raw text of a company's three report files, for the frontend report viewer.
+
+    Only names that already exist in Individual_Stocks/ are served, so the path
+    parameter can never reach outside that folder.
+    """
+    if company not in _scan_individual_files():
+        raise HTTPException(status_code=404, detail=f"No report files for '{company}'")
+
+    def _read(suffix: str) -> str:
+        path = os.path.join(INDIVIDUAL_DIR, f"{company}{suffix}")
+        if not os.path.exists(path):
+            return ""
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+
+    walkthetalk = _read("_concall.txt")
+    return {
+        "company": company,
+        "financial": _read(".txt"),
+        "walkthetalk": walkthetalk,
+        "concall_score": _read("_concall_score.txt"),
+        # Walk the Talk written without search grounding carries this banner (individual_pipeline._SYNTHESIS_DISCLAIMER)
+        "ungrounded": "NOT SEARCH-GROUNDED" in walkthetalk,
+    }
+
+
 @router.delete("/files/{company}")
 def delete_individual_files(company: str, types: str = Query("")):
     """Delete specific file types for a company (types: main, concall, concall_score)."""

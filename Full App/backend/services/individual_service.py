@@ -239,6 +239,11 @@ def load_individual_scores() -> pd.DataFrame:
     return pd.DataFrame(records)
 
 
+def _records(df: pd.DataFrame) -> list[dict]:
+    """Rows as dicts with NaN (e.g. no Forward Guided CAGR) emitted as None, since NaN is not valid JSON."""
+    return df.astype(object).where(df.notna(), None).to_dict(orient="records")
+
+
 def get_comparison_data(df: pd.DataFrame) -> list[dict]:
     """Returns companies with BOTH scores, including gap analysis."""
     if df.empty:
@@ -252,7 +257,7 @@ def get_comparison_data(df: pd.DataFrame) -> list[dict]:
         lambda g: "Financials" if g > 5 else ("Concall" if g < -5 else "Balanced")
     )
     both = both.sort_values("Combined Score", ascending=False)
-    return both.to_dict(orient="records")
+    return _records(both)
 
 
 def get_aligned(df: pd.DataFrame) -> list[dict]:
@@ -263,7 +268,7 @@ def get_aligned(df: pd.DataFrame) -> list[dict]:
     both["Gap"] = (both["Financial Score"] - both["Concall Score"]).round(1)
     both["Abs Gap"] = both["Gap"].abs()
     aligned = both[both["Abs Gap"] <= 10].sort_values("Combined Score", ascending=False)
-    return aligned.to_dict(orient="records")
+    return _records(aligned)
 
 
 def get_divergent(df: pd.DataFrame) -> list[dict]:
@@ -277,7 +282,7 @@ def get_divergent(df: pd.DataFrame) -> list[dict]:
         lambda g: "Financials" if g > 5 else ("Concall" if g < -5 else "Balanced")
     )
     divergent = both[both["Abs Gap"] > 10].sort_values("Abs Gap", ascending=False)
-    return divergent.to_dict(orient="records")
+    return _records(divergent)
 
 
 def get_missing(df: pd.DataFrame) -> list[dict]:
