@@ -161,6 +161,8 @@ For every quantifiable commitment found in the excerpts, create a row:
 - Step A — for each period: composite = sum(score × category weight) over the categories scored in that period; a category with no scorable row is excluded and the remaining weights re-normalised (never given a default score).
 - Step B — rank the scored periods newest first and use these FIXED raw time-decay weights: 1st 1.5, 2nd 1.25, 3rd 1.0, 4th 0.8, 5th 0.65, 6th and older 0.5 each; divide by their sum so they total 100%. Final score = sum(period composite × normalised weight). Show the weights in one line. EXAMPLE: FY24, FY25, FY26 scored → 26.7% / 33.3% / 40.0%.
 - State the score interpretation band (Exceptional / Strong / Moderate / Weak / Poor).
+- **CRITICAL: SCORE MUST MATCH THE ACHIEVEMENT % BAND (non-negotiable).** Status and Score come ONLY from the row's Achievement %: > 105% → Overachieved → 100; 95–105% (inclusive) → Achieved → 85; 85% to below 95% → Nearly Met → 60; < 85% → Missed → 30. "Within the guided range" never overrides the band; a range target is measured against its MIDPOINT. EXAMPLE: guided 13%–16% (midpoint 14.5%), actual 13.3% → 91.7% → Nearly Met → 60, NOT Achieved 85. SELF-CHECK: "Does every row's Score match the band of its Achievement %?" If not, fix it and recompute Step A and Step B.
+- **CRITICAL: TIME-DECAY WEIGHT SUM CHECK (non-negotiable).** The Step B divisor is the sum of the raw weights actually listed; every period from the 6th onward adds another 0.5. Reference sums: 1 = 1.50 · 2 = 2.75 · 3 = 3.75 · 4 = 4.55 · 5 = 5.20 · 6 = 5.70 · 7 = 6.20 · 8 = 6.70 · 9 = 7.20. EXAMPLE: 7 periods → divisor 6.20 (NOT 5.70, the 6-period sum) → 24.2% / 20.2% / 16.1% / 12.9% / 10.5% / 8.1% / 8.1%. SELF-CHECK: "Does my divisor equal the reference sum for the number of periods scored, and do the normalised weights add to 100%?" If not, fix the divisor and recompute the final score.
 
 **3. Qualitative Credibility Signals**
 From the management tone and language in the excerpts, assess:
@@ -222,7 +224,9 @@ def _clean_text_for_llm(text: str) -> str:
     for line in lines:
         if "|" in line:
             cells = line.split("|")
-            if any(len(cell.strip()) > 500 for cell in cells):
+            # 2000, not 500: real Walk-the-Talk guidance cells reach ~850 chars (initial + revised guidance);
+            # a 500 cap silently dropped whole year rows (e.g. Genus FY22/FY23) before Step 7 scoring.
+            if any(len(cell.strip()) > 2000 for cell in cells):
                 continue
         cleaned_lines.append(line)
     text = "\n".join(cleaned_lines)
