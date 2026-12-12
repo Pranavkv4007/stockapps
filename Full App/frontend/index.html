@@ -1078,6 +1078,25 @@
                 </aside>
 
                 <div class="flex flex-col gap-4 min-w-0">
+                    <!-- Batch rerun queue (started from Files → Individual stocks → Rerun); the progress/logs below follow its current company -->
+                    <div x-show="fm_batch" x-cloak class="card px-5 pt-4 pb-4 flex flex-col gap-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h2 class="h2" x-text="'Rerun queue · ' + (fm_batch?.items || []).filter(i => ['completed', 'failed', 'cancelled', 'skipped'].includes(i.status)).length + ' of ' + (fm_batch?.items || []).length + ' done · ' + (fm_batch?.status || '')"></h2>
+                            <div class="flex gap-2">
+                                <button x-show="fm_batch?.status === 'running'" class="btn btn-sm btn-danger" @click="cancelBatchRerun()">Cancel batch</button>
+                                <button x-show="fm_batch && fm_batch.status !== 'running'" class="btn btn-sm" @click="fm_batch = null">Dismiss</button>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <template x-for="it in (fm_batch?.items || [])" :key="it.company">
+                                <button class="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-md" style="background: var(--bg)" :style="it.run_id && it.run_id === ip_runId ? 'outline: 1.5px solid var(--accent)' : ''" :disabled="!it.run_id" @click="attachBatchRun(it, true)" :title="it.error || it.status">
+                                    <span class="dotc" :class="it.status === 'running' && 'animate-pulse'" :style="'--c:' + ({completed: 'var(--good)', failed: '#D14343', cancelled: '#D14343', running: 'var(--accent)', awaiting_cache_decision: 'var(--accent)'}[it.status] || 'var(--line)')"></span>
+                                    <span x-text="it.company"></span><span class="faint" x-text="it.status === 'running' ? 'step ' + it.phase : it.status"></span>
+                                </button>
+                            </template>
+                        </div>
+                        <p class="text-xs faint">Progress and logs below follow the company currently running; click a finished company to see its results.</p>
+                    </div>
                     <!-- Progress -->
                     <div class="card px-5 pt-4 pb-5">
                         <div class="flex flex-wrap justify-between items-baseline gap-2">
@@ -1256,15 +1275,78 @@
                                 <template x-for="[key, label] in fmAgeBuckets" :key="key">
                                     <button class="btn btn-sm" :class="fm_indAge === key && 'btn-dark'" @click="fm_indAge = fm_indAge === key ? '' : key; fm_indSelectedCompany = ''; fm_indSelectedTypes = []" x-text="label + ' (' + fmIndAgeList(key).length + ')'"></button>
                                 </template>
-                                <button x-show="fm_indAge" class="btn btn-sm btn-danger" @click="fm_indAge = ''">Show all</button>
+                                <button x-show="fm_indAge || fm_indShowSelected" class="btn btn-sm btn-danger" @click="fm_indAge = ''; fm_indShowSelected = false">Show all</button>
+                                <button class="btn btn-sm" :class="fm_indShowSelected && 'btn-dark'" :disabled="!fm_indChecked.length && !fm_indShowSelected" @click="fm_indShowSelected = !fm_indShowSelected" x-text="'Selected (' + fm_indChecked.length + ')'"></button>
+                                <button class="btn btn-sm btn-dark" @click="openRerunPanel()" :disabled="!fm_indChecked.length || fm_batch?.status === 'running'" :title="fm_indChecked.length ? 'Rerun the pipeline for the ticked companies' : 'Tick one or more companies first'" x-text="'Rerun' + (fm_indChecked.length ? ' (' + fm_indChecked.length + ')' : '')"></button>
                                 <span class="faint text-xs ml-1">by latest file date</span>
+                            </div>
+                            <!-- Bulk actions on the checked companies -->
+                            <div x-show="fm_indChecked.length" class="card px-4 py-3 flex flex-wrap items-center gap-3">
+                                <span class="text-[13px] font-medium" x-text="fm_indChecked.length + ' compan' + (fm_indChecked.length === 1 ? 'y' : 'ies') + ' selected'"></span>
+                                <button class="btn btn-sm" @click="fm_indChecked = []; fm_indShowSelected = false">Clear selection</button>
+                                <span class="flex-1"></span>
+                                <button class="btn btn-sm btn-danger-solid" @click="bulkDeleteIndividual()">Delete selected</button>
+                            </div>
+                            <!-- Rerun panel: confirm URLs, then run the pipeline for each company in turn -->
+                            <div x-show="fm_rerunOpen" class="card p-5 flex flex-col gap-3">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 class="h2" x-text="'Rerun ' + fm_rerunItems.length + ' compan' + (fm_rerunItems.length === 1 ? 'y' : 'ies')"></h3>
+                                    <button class="btn btn-sm" @click="fm_rerunOpen = false">Close</button>
+                                </div>
+                                <p class="text-[13px] text-amber-700 dark:text-amber-400">Each company runs the full 8-step pipeline (about 7 LLM calls, two of them search-grounded), one company at a time, with the models applied on the Individual pipeline page. A company's old analysis files and its Sector/ financial .txt are replaced once its screener page has been fetched.</p>
+                                <div class="scroll" style="max-height: 300px">
+                                    <table class="tbl">
+                                        <thead><tr><th>Company</th><th>Screener URL</th><th>Source</th></tr></thead>
+                                        <tbody>
+                                            <template x-for="it in fm_rerunItems" :key="it.company">
+                                                <tr>
+                                                    <td class="font-medium" x-text="it.company"></td>
+                                                    <td><input class="inp w-full" style="height: 30px; min-width: 320px" x-model="it.url" placeholder="https://www.screener.in/company/…/"></td>
+                                                    <td class="text-xs" :class="it.source ? 'faint' : 'text-red-700 dark:text-red-400'" x-text="it.url ? (it.source || 'typed') : 'missing: enter URL'"></td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <p class="text-xs faint">"ticker" URLs are rebuilt from the NSE/BSE code in the cached financial text; check them before starting. Companies left without a URL are skipped.</p>
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <button class="btn btn-dark" @click="startBatchRerun()" :disabled="!fm_rerunItems.some(i => i.url.trim())" x-text="'Start rerun (' + fm_rerunItems.filter(i => i.url.trim()).length + ')'"></button>
+                                </div>
+                            </div>
+                            <!-- Batch rerun progress -->
+                            <div x-show="fm_batch" class="card p-5 flex flex-col gap-3">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 class="h2" x-text="'Batch rerun · ' + (fm_batch?.status || '')"></h3>
+                                    <div class="flex gap-2">
+                                        <button class="btn btn-sm" @click="go('individualPipeline')">View in Individual pipeline →</button>
+                                        <button x-show="fm_batch?.status === 'running'" class="btn btn-sm btn-danger" @click="cancelBatchRerun()">Cancel batch</button>
+                                        <button x-show="fm_batch && fm_batch.status !== 'running'" class="btn btn-sm" @click="fm_batch = null">Dismiss</button>
+                                    </div>
+                                </div>
+                                <table class="tbl">
+                                    <thead><tr><th>Company</th><th>Status</th><th class="num">Progress</th><th>Error</th></tr></thead>
+                                    <tbody>
+                                        <template x-for="it in (fm_batch?.items || [])" :key="it.company">
+                                            <tr>
+                                                <td class="font-medium" x-text="it.company"></td>
+                                                <td class="text-xs" :class="{'text-green-700 dark:text-green-400': it.status === 'completed', 'text-red-700 dark:text-red-400': it.status === 'failed'}" x-text="it.status + (it.status === 'running' || it.status === 'awaiting_cache_decision' ? ' · step ' + it.phase : '')"></td>
+                                                <td class="num tabular-nums text-xs" x-text="it.progress != null ? Math.round(it.progress * 100) + '%' : '—'"></td>
+                                                <td class="text-xs text-red-700 dark:text-red-400" x-text="it.error || ''"></td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
                             </div>
                             <div class="card scroll" style="max-height: 420px">
                                 <table class="tbl">
-                                    <thead><tr><th>Company</th><th>Analysis</th><th>Walk the Talk</th><th>Concall score</th><th class="num">Latest file</th></tr></thead>
+                                    <thead><tr>
+                                        <th style="width: 32px"><input type="checkbox" aria-label="Select all shown" :checked="fmIndAllShownChecked()" @change="fmIndToggleAllShown($event.target.checked)"></th>
+                                        <th>Company</th><th>Analysis</th><th>Walk the Talk</th><th>Concall score</th><th class="num">Latest file</th>
+                                    </tr></thead>
                                     <tbody>
                                         <template x-for="[company, files] in fmIndFiltered()" :key="company">
                                             <tr class="click" @click="openReport(company)">
+                                                <td @click.stop><input type="checkbox" :aria-label="'Select ' + company" :value="company" x-model="fm_indChecked"></td>
                                                 <td class="font-medium" x-text="company"></td>
                                                 <template x-for="k in ['main', 'concall', 'concall_score']" :key="k">
                                                     <td><span class="inline-flex items-center gap-1.5 text-xs" :style="'color:' + (files[k] ? 'var(--good)' : '#B7791F')"><span class="dotc" :style="'--c:' + (files[k] ? 'var(--good)' : 'transparent') + '; border: 1.5px solid ' + (files[k] ? 'var(--good)' : '#B7791F')"></span><span x-text="files[k] ? 'present' : 'missing'"></span></span></td>
@@ -1542,6 +1624,12 @@ function app() {
         fm_indSelectedCompany: '',
         fm_indSelectedTypes: [],
         fm_indStatus: null,
+        fm_indChecked: [],          // companies ticked in the Files table
+        fm_indShowSelected: false,  // "Selected" tab: show only ticked companies
+        fm_rerunOpen: false,
+        fm_rerunItems: [],          // [{company, url, source}] being confirmed for rerun
+        fm_batch: null,             // latest batch rerun status from the backend
+        fm_batchTimer: null,
         fm_sectorFiles: {},
         fm_selectedSector: '',
         fm_sfSearch: '',
@@ -1571,6 +1659,9 @@ function app() {
         ip_results: null,
         ip_resultTab: 'Financial Analysis',
         ip_eventSource: null,
+        ip_batchRun: false,         // the progress/logs shown belong to a batch-rerun company
+        fm_batchFollowed: null,     // run_id of the batch company last auto-attached to the pipeline page
+        fm_batchSeen: [],           // batch run_ids whose SSE queue this page has already read
         ip_stepStatus: Array(8).fill('pending'),
         ip_cachePrompt: null,
 
@@ -1772,7 +1863,8 @@ function app() {
             return this.activeModule === id || (id === 'individual' && this.activeModule === 'report' && this.rp_back !== 'fileManager');
         },
         go(id) {
-            if (id === 'fileManager') { this.loadIndividualFiles(); this.loadSectorFiles(); }
+            if (id === 'fileManager') { this.loadIndividualFiles(); this.loadSectorFiles(); if (!this.fm_batch) this.resumeBatch(); }
+            if (id === 'individualPipeline' && !this.fm_batch) this.resumeBatch();
             this.activeModule = id;
             window.scrollTo(0, 0);
         },
@@ -2219,7 +2311,7 @@ function app() {
                 const d = JSON.parse(e.data);
                 sseErrorCount = 0;
                 const prompt = { files: d.data.files, count: d.data.count, sector: d.data.sector, runId: runId };
-                if (isIP) { this.ip_cachePrompt = prompt; }
+                if (isIP) { if (!this.ip_batchRun) this.ip_cachePrompt = prompt; }  // batch reruns answer "delete" server-side
                 else { this.sp_cachePrompt = prompt; }
             });
             es.addEventListener('done', async (e) => {
@@ -2306,6 +2398,8 @@ function app() {
         async startIndividualPipeline() {
             if (!this.ip_url.trim()) return alert('Enter a company URL');
             this.ip_running = true; this.ip_logs = []; this.ip_phase = -1; this.ip_progress = 0; this.ip_results = null; this.ip_stepStatus = Array(8).fill('pending'); this.ip_cachePrompt = null;
+            this.ip_batchRun = false;
+            if (this.ip_eventSource) this.ip_eventSource.close();
             const res = await fetch('/api/pipeline/individual/start', {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ url: this.ip_url, models: this.ip_models, custom_prompts: this.ip_prompts }),
@@ -2315,6 +2409,7 @@ function app() {
         },
         async runIndividualStep(step) {
             if (!this.ip_url.trim() && step === 0) return alert('Enter a company URL');
+            if (this.ip_batchRun) { this.ip_batchRun = false; this.ip_runId = null; this.ip_results = null; this.ip_stepStatus = Array(8).fill('pending'); }
             this.ip_running = true; this.ip_stepStatus[step] = 'running';
             const runId = this.ip_runId;
             let res;
@@ -2353,6 +2448,8 @@ function app() {
         async loadIndividualFiles() {
             const res = await this.fetchJSON('/api/individual/files');
             this.fm_indFiles = res?.companies || {};
+            this.fm_indChecked = this.fm_indChecked.filter(c => c in this.fm_indFiles);
+            if (!this.fm_indChecked.length) this.fm_indShowSelected = false;
             this.fm_indSelectedCompany = '';
             this.fm_indSelectedTypes = [];
             this.fm_indStatus = null;
@@ -2375,7 +2472,128 @@ function app() {
         },
         // [company, files] entries matching the company search and the selected file-age tab, by name
         fmIndFiltered() {
-            return this.fm_indAge ? this.fmIndAgeList(this.fm_indAge) : this.fmIndSearched();
+            const rows = this.fm_indAge ? this.fmIndAgeList(this.fm_indAge) : this.fmIndSearched();
+            return this.fm_indShowSelected ? rows.filter(([c]) => this.fm_indChecked.includes(c)) : rows;
+        },
+        fmIndAllShownChecked() {
+            const shown = this.fmIndFiltered();
+            return shown.length > 0 && shown.every(([c]) => this.fm_indChecked.includes(c));
+        },
+        // Header checkbox: tick / untick every company currently shown (search + tab applied)
+        fmIndToggleAllShown(on) {
+            const shown = this.fmIndFiltered().map(([c]) => c);
+            this.fm_indChecked = on
+                ? [...new Set([...this.fm_indChecked, ...shown])]
+                : this.fm_indChecked.filter(c => !shown.includes(c));
+        },
+        async bulkDeleteIndividual() {
+            const list = [...this.fm_indChecked];
+            if (!list.length) return;
+            if (!confirm(`Delete ALL files of ${list.length} compan${list.length === 1 ? 'y' : 'ies'}?\n\n` +
+                `Analysis, Walk the Talk and concall score in Individual_Stocks/, plus each company's financial .txt in Sector/.\n\n` +
+                list.slice(0, 15).join('\n') + (list.length > 15 ? `\n… and ${list.length - 15} more` : ''))) return;
+            const agg = { deleted: [], errors: [] };
+            for (const c of list) {
+                const res = await fetch(`/api/individual/files/${encodeURIComponent(c)}?types=main,concall,concall_score`, { method: 'DELETE' })
+                    .then(r => r.json()).catch(e => ({ errors: [`${c}: ${e}`] }));
+                agg.deleted.push(...(res.deleted || []));
+                agg.errors.push(...(res.errors || []));
+            }
+            this.fm_indChecked = [];
+            this.fm_indShowSelected = false;
+            await this.loadIndividualFiles();
+            await this.loadSectorFiles();
+            this.fm_indStatus = agg;
+        },
+        async openRerunPanel() {
+            const list = [...this.fm_indChecked];
+            if (!list.length) return;
+            const qs = list.map(c => 'company=' + encodeURIComponent(c)).join('&');
+            const res = await this.fetchJSON('/api/individual/urls?' + qs);
+            const urls = res?.urls || {};
+            this.fm_rerunItems = list.map(c => ({ company: c, url: urls[c]?.url || '', source: urls[c]?.source || null }));
+            this.fm_rerunOpen = true;
+        },
+        async startBatchRerun() {
+            const items = this.fm_rerunItems.filter(i => i.url.trim()).map(i => ({ company: i.company, url: i.url.trim() }));
+            if (!items.length) return;
+            if (!confirm(`Rerun the full pipeline for ${items.length} compan${items.length === 1 ? 'y' : 'ies'}? This costs LLM API calls and replaces their current files.`)) return;
+            const res = await fetch('/api/pipeline/individual/batch', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ items, models: this.ip_models, custom_prompts: this.ip_prompts }),
+            }).then(r => r.json());
+            if (!res.batch_id) return alert(res.error || 'Could not start the rerun');
+            this.fm_rerunOpen = false;
+            this.fm_indChecked = [];
+            this.fm_indShowSelected = false;
+            this.fm_batchFollowed = null;
+            await this.pollBatch(res.batch_id);
+            this.go('individualPipeline');
+        },
+        // Show a batch company's run on the Individual pipeline page: live (SSE) while it runs,
+        // final results + logs once finished. Auto-called for each company as the batch reaches it.
+        async attachBatchRun(it, manual) {
+            if (!it?.run_id) return;
+            if (this.ip_eventSource) { this.ip_eventSource.close(); this.ip_eventSource = null; }
+            this.ip_batchRun = true;
+            this.ip_stepByStep = false;
+            this.ip_cachePrompt = null;
+            this.ip_runId = it.run_id;
+            this.ip_url = it.url || this.ip_url;
+            this.ip_results = null;
+            this.ip_logs = [];
+            this.ip_stepStatus = Array(8).fill('pending');
+            const live = it.status === 'running' || it.status === 'awaiting_cache_decision' || it.status === 'queued';
+            if (!live) {
+                const st = await this.fetchJSON(`/api/pipeline/status/${it.run_id}`);
+                this.ip_running = false;
+                this.ip_results = st?.results || null;
+                this.ip_logs = st?.logs || [];
+                this.ip_phase = it.status === 'completed' ? 8 : (st?.phase ?? it.phase ?? -1);
+                this.ip_progress = it.status === 'completed' ? 1 : (st?.progress ?? 0);
+                this.ip_progressText = it.company + ' · ' + it.status + (it.error ? ' — ' + it.error : '');
+                return;
+            }
+            this.ip_running = true;
+            this.ip_phase = it.phase ?? -1;
+            this.ip_progress = it.progress ?? 0;
+            this.ip_progressText = 'Rerunning ' + it.company + '…';
+            // The SSE stream is a queue: the first reader gets every event since the run began.
+            // A page that already read it (re-attach after switching companies) reloads past logs first.
+            if (this.fm_batchSeen.includes(it.run_id)) {
+                const st = await this.fetchJSON(`/api/pipeline/status/${it.run_id}`);
+                this.ip_logs = st?.logs || [];
+            } else {
+                this.fm_batchSeen.push(it.run_id);
+            }
+            this.ip_eventSource = this.connectSSE(it.run_id, 'ip');
+        },
+        async pollBatch(batchId) {
+            clearTimeout(this.fm_batchTimer);
+            const b = await this.fetchJSON(`/api/pipeline/individual/batch/${batchId}`);
+            if (!b || b.error) return;
+            const prevDone = (this.fm_batch?.items || []).filter(i => i.status === 'completed').length;
+            this.fm_batch = b;
+            const done = b.items.filter(i => i.status === 'completed').length;
+            if (done !== prevDone) this.loadIndividualFiles();
+            // Follow the batch on the Individual pipeline page: attach once per company as it starts,
+            // unless the user started their own run there meanwhile
+            const cur = b.items.find(i => i.run_id && (i.status === 'running' || i.status === 'awaiting_cache_decision'));
+            if (cur && cur.run_id !== this.fm_batchFollowed && (!this.ip_running || this.ip_batchRun)) {
+                this.fm_batchFollowed = cur.run_id;
+                this.attachBatchRun(cur, false);
+            }
+            if (b.status === 'running') this.fm_batchTimer = setTimeout(() => this.pollBatch(batchId), 3000);
+            else this.loadIndividualFiles();
+        },
+        async resumeBatch() {
+            const res = await this.fetchJSON('/api/pipeline/individual/batch');
+            if (res?.batch?.status === 'running') this.pollBatch(res.batch.batch_id);
+        },
+        async cancelBatchRerun() {
+            if (!this.fm_batch) return;
+            await fetch(`/api/pipeline/individual/batch/${this.fm_batch.batch_id}/cancel`, { method: 'POST' });
+            this.pollBatch(this.fm_batch.batch_id);
         },
         // [company, files] entries whose name contains the search text, by name
         fmIndSearched() {

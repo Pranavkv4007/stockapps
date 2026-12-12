@@ -9,6 +9,9 @@ import os
 import io
 import json
 import datetime
+import re
+import csv
+import glob
 
 from backend.services.individual_service import (
     load_individual_scores,
@@ -19,7 +22,7 @@ from backend.services.individual_service import (
     get_tier_summary,
     get_data_freshness,
 )
-from backend.config import INDIVIDUAL_DIR, SECTOR_DIR
+from backend.config import INDIVIDUAL_DIR, SECTOR_DIR, HUB_ROOT
 from backend.services.sector_map_service import company_to_sector, load_sector_map
 
 router = APIRouter(prefix="/api/individual", tags=["individual"])
@@ -295,6 +298,76 @@ def remove_sector_financial_txt(company: str) -> tuple[list[str], list[str]]:
             except Exception as e:
                 errors.append(str(e))
     return deleted, errors
+
+
+def _step1_text_url(company: str) -> str | None:
+    """Screener URL rebuilt from the ticker in the company's Step-1 text (Sector/*/{company}.txt).
+
+    The scraped page carries `NSE: <symbol>` / `BSE: <code>` (value on the same or next line)
+    and, when the analysis used consolidated numbers, "Consolidated Figures".
+    """
+    if not os.path.isdir(SECTOR_DIR):
+        return None
+    for sector_name in sorted(os.listdir(SECTOR_DIR)):
+        path = os.path.join(SECTOR_DIR, sector_name, f"{company}.txt")
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+        codes = {}
+        for ex in ("NSE", "BSE"):
+            m = re.search(rf"\b{ex}:[ \t]*\n?[ \t]*([A-Z0-9&-]+)\b", text)
+            if m:
+                codes[ex] = m.group(1)
+        code = codes.get("NSE") or codes.get("BSE")
+        if code:
+            suffix = "consolidated/" if "Consolidated Figures" in text else ""
+            return f"https://www.screener.in/company/{code}/{suffix}"
+    return None
+
+
+def resolve_company_urls(companies: list[str]) -> dict:
+    """{company: {"url", "source"}} for rerunning analysed companies.
+
+    Sources, most trusted first: a MultiStock set's progress.json (the exact URL the
+    individual pipeline ran on), a sector CSV `url` column, then a URL rebuilt from the
+    ticker in the Step-1 text. Companies with no source map to url None.
+    """
+    found: dict = {}
+    stock_sets = os.path.join(HUB_ROOT, "Stock_Sets")
+    for path in glob.glob(os.path.join(stock_sets, "*", "progress.json")):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                for url, info in json.load(fh).items():
+                    name = (info or {}).get("company_name") if isinstance(info, dict) else None
+                    if name and url.startswith("http"):
+                        found.setdefault(name, {"url": url, "source": "stock set"})
+        except Exception:
+            continue
+    for path in glob.glob(os.path.join(SECTOR_DIR, "*", "*.csv")):
+        try:
+            with open(path, encoding="utf-8-sig", newline="") as fh:
+                for row in csv.DictReader(fh):
+                    name, url = (row.get("company") or "").strip(), (row.get("url") or "").strip()
+                    if name and url.startswith("http"):
+                        found.setdefault(name, {"url": url, "source": "sector csv"})
+        except Exception:
+            continue
+    out = {}
+    for c in companies:
+        if c in found:
+            out[c] = found[c]
+        else:
+            url = _step1_text_url(c)
+            out[c] = {"url": url, "source": "ticker" if url else None}
+    return out
+
+
+@router.get("/urls")
+def get_company_urls(company: list[str] | None = Query(None)):
+    """Screener URLs for the given analysed companies (repeat ?company=; default: all)."""
+    names = company if company is not None else list(_scan_individual_files().keys())
+    return {"urls": resolve_company_urls(names)}
 
 
 @router.delete("/files/{company}")

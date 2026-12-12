@@ -5,6 +5,7 @@ Pipeline API endpoints — sector & individual pipelines with SSE streaming.
 import asyncio
 import json
 import math
+import uuid
 from fastapi import APIRouter, BackgroundTasks
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
@@ -127,6 +128,98 @@ async def run_individual_step(req: IndividualStepRequest, background_tasks: Back
         step_only=req.step,
     )
     return {"run_id": actual_run.run_id, "status": "started", "step": req.step}
+
+
+# ── Batch rerun (Files tab: rerun selected companies) ──
+# Companies run one after another, never in parallel (each run is ~7 LLM calls with
+# search grounding). Each run answers its own cache prompt with "delete", so a company's
+# old files are removed only after its Step 0 scrape succeeded.
+
+class BatchItem(BaseModel):
+    company: str
+    url: str
+
+
+class IndividualBatchRequest(BaseModel):
+    items: list[BatchItem]
+    models: Optional[dict] = None
+    custom_prompts: Optional[dict] = None
+
+
+_batches: dict = {}
+_TERMINAL = ("completed", "failed", "cancelled")
+
+
+def _batch_view(b: dict) -> dict:
+    items = []
+    for it in b["items"]:
+        run = mgr.get_run(it["run_id"]) if it.get("run_id") else None
+        view = dict(it)
+        if run:
+            view.update(status=run.status, phase=run.phase, progress=run.progress, error=run.error)
+        items.append(view)
+    return {"batch_id": b["batch_id"], "status": b["status"], "items": items}
+
+
+async def _run_batch(batch_id: str, models: dict, custom_prompts: Optional[dict]):
+    b = _batches[batch_id]
+    for it in b["items"]:
+        if b["cancelled"]:
+            it["status"] = "skipped"
+            continue
+        run = mgr.create_run("individual")
+        it["run_id"] = run.run_id
+        task = asyncio.create_task(run_individual_pipeline(run.run_id, it["url"], models, custom_prompts))
+        while not task.done():
+            if run.status == "awaiting_cache_decision":
+                mgr.set_cache_decision(run.run_id, "delete")
+            if b["cancelled"]:
+                mgr.cancel_run(run.run_id)
+            await asyncio.sleep(1)
+        it["status"] = run.status
+        it["error"] = run.error
+    b["status"] = "cancelled" if b["cancelled"] else "completed"
+
+
+@router.post("/individual/batch")
+async def start_individual_batch(req: IndividualBatchRequest, background_tasks: BackgroundTasks):
+    """Rerun the individual pipeline for several companies, one at a time, replacing their files."""
+    if any(b["status"] == "running" for b in _batches.values()):
+        return JSONResponse(status_code=409, content={"error": "A batch rerun is already running"})
+    items = [{"company": i.company, "url": i.url.strip(), "status": "queued", "run_id": None, "error": None}
+             for i in req.items if i.url.strip()]
+    if not items:
+        return JSONResponse(status_code=400, content={"error": "No companies with a URL"})
+    batch_id = str(uuid.uuid4())[:8]
+    _batches[batch_id] = {"batch_id": batch_id, "status": "running", "cancelled": False, "items": items}
+    background_tasks.add_task(_run_batch, batch_id, req.models or _active_models["individual"], req.custom_prompts)
+    return {"batch_id": batch_id, "count": len(items)}
+
+
+@router.get("/individual/batch")
+async def latest_individual_batch():
+    """The most recent batch (running or finished), or null — lets the UI reattach after reload."""
+    if not _batches:
+        return {"batch": None}
+    return JSONResponse(content=_sanitize({"batch": _batch_view(list(_batches.values())[-1])}))
+
+
+@router.get("/individual/batch/{batch_id}")
+async def individual_batch_status(batch_id: str):
+    b = _batches.get(batch_id)
+    if not b:
+        return JSONResponse(status_code=404, content={"error": "Batch not found"})
+    return JSONResponse(content=_sanitize(_batch_view(b)))
+
+
+@router.post("/individual/batch/{batch_id}/cancel")
+async def cancel_individual_batch(batch_id: str):
+    """Stop the running company and skip the rest."""
+    b = _batches.get(batch_id)
+    if not b:
+        return JSONResponse(status_code=404, content={"error": "Batch not found"})
+    b["cancelled"] = True
+    return {"status": "cancelling", "batch_id": batch_id}
 
 
 # ── SSE Stream ──

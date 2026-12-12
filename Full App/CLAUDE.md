@@ -50,12 +50,14 @@ Full App/
 - `GET /api/sector/combined|all|summary|sectors|detail/{name}|download/*`
 - `GET /api/individual/scores|comparison|aligned|divergent|missing|tier-summary|download/*|freshness`
 - `GET /api/individual/report/{company}` — raw text of the company's three report files (`financial`, `walkthetalk`, `concall_score`) plus `ungrounded` (Walk the Talk carries the synthesis disclaimer); only names already in `Individual_Stocks/` are served. Feeds the frontend report viewer
+- `GET /api/individual/urls?company=` — screener URL per analysed company for reruns: Stock_Sets `progress.json` → sector CSV `url` column → rebuilt from the NSE/BSE ticker in the Step-1 `Sector/*/{Company}.txt` (`source` says which; `null` = user must type it)
 - `GET /api/individual/sectors` — sectors present among analysed stocks + raw `sector_map.json`; `/scores` rows carry a `Sector` field (`Unmapped` if absent) and `/tier-summary` accepts repeated `?sector=`
 
 ### Pipeline APIs (execute LLM pipelines)
 - `POST /api/pipeline/sector/start` — start sector pipeline (body: url, models, prompts)
 - `POST /api/pipeline/individual/start` — start individual pipeline
 - `POST /api/pipeline/individual/run-step` — run single step (step-by-step mode)
+- `POST /api/pipeline/individual/batch` — rerun several companies (body: `items: [{company, url}]`, models, custom_prompts), strictly one after another; each run's cache prompt is auto-answered `delete` (old files go only after its Step 0 scrape succeeds). One batch at a time (409 otherwise). `GET .../batch` (latest, for reattach), `GET .../batch/{id}`, `POST .../batch/{id}/cancel`. Started by the Files tab → Individual stocks "Rerun" button (next to "Show all", acts on ticked companies); the Individual pipeline page shows a "Rerun queue" card and auto-attaches its progress/logs/results to each company's run as the batch reaches it
 - `GET /api/pipeline/stream/{run_id}` — SSE event stream for real-time progress
 - `GET /api/pipeline/status/{run_id}` — poll status
 - `POST /api/pipeline/cancel/{run_id}` — cancel running pipeline
