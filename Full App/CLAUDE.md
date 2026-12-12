@@ -74,6 +74,8 @@ Single-page HTML app using:
 - **Plotly.js** for charts
 - **marked.js** for markdown rendering
 
+Individual stocks → Overview sub-tab starts with a **Score trend** card: company picker (defaults to the top-ranked filtered company), Plotly line chart of Financial vs Concall score per snapshot from `/api/individual/history` (`renderIndTrend`), and a snapshot table. Series colours are fixed categorical slots 1–2 (blue/orange, stepped per light/dark)
+
 Layout: left sidebar nav + top bar (date filter, search, export, dark mode). Views (`activeModule`, deep-linkable as `#<view>` / `#report/<Company>`): Overview (`dashboard`), Individual stocks (`individual`, default sub-tab Stocks), Sectors (`sector`), Report viewer (`report`), Sector pipeline, Individual pipeline (config left; progress, cache prompt, logs, results right), Settings (system-prompt overrides, sent with the next run), Files (`fileManager`). Signal/score colours come from the existing `getSignalColor` / `getScoreColor` helpers (Law #1 colour copy) and are shown as dots, not recoloured
 
 ## Key Design Decisions

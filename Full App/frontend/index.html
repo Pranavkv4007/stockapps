@@ -465,6 +465,46 @@
 
                         <!-- Overview -->
                         <div x-show="indTab === 'Overview'" x-cloak class="flex flex-col gap-4">
+                            <!-- Score trend (score_history.db via /api/individual/history) -->
+                            <div class="card p-4 flex flex-col gap-3">
+                                <div class="flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <div class="h2">Score trend</div>
+                                        <div class="text-xs faint">One snapshot per run, added when the run is more than 30 days after the last one</div>
+                                    </div>
+                                    <label class="flex items-center gap-2 text-sm">
+                                        <span class="muted">Company</span>
+                                        <select x-model="indTrendCompany" class="inp w-72" aria-label="Company for score trend">
+                                            <template x-for="c in indTrendCompanies" :key="c">
+                                                <option :value="c" x-text="c" :selected="c === indTrendCompany"></option>
+                                            </template>
+                                        </select>
+                                    </label>
+                                </div>
+                                <!-- Always laid out (height collapses when empty): an x-show here raced the Plotly render on first load -->
+                                <div id="indTrendChart" :style="'height:' + (indTrendRows.length ? '300px' : '0')" role="img"
+                                     :aria-label="'Financial and concall score over time for ' + indTrendCompany"></div>
+                                <p x-show="!indTrendLoading && !indTrendRows.length" class="text-sm faint text-center py-8"
+                                   x-text="indTrendCompany ? 'No score snapshots stored for ' + indTrendCompany + ' yet.' : 'No companies match the filters.'"></p>
+                                <p x-show="indTrendRows.length === 1" class="text-xs faint">Only one snapshot so far. The trend line appears after this company is rerun more than 30 days after <span x-text="indTrendRows[0]?.snapshot_date"></span>.</p>
+                                <div x-show="indTrendRows.length" class="scroll">
+                                    <table class="tbl">
+                                        <thead><tr><th>Date</th><th class="num">Financial</th><th class="num">Concall</th><th class="num">Combined</th><th>Signal</th><th>Concall source</th></tr></thead>
+                                        <tbody>
+                                            <template x-for="r in [...indTrendRows].reverse()" :key="r.snapshot_date">
+                                                <tr>
+                                                    <td class="tabular-nums" x-text="r.snapshot_date"></td>
+                                                    <td class="num" x-text="fmtScore(r.financial_score)"></td>
+                                                    <td class="num" x-text="fmtScore(r.concall_score)"></td>
+                                                    <td class="num font-semibold" x-text="fmtScore(r.combined_score)"></td>
+                                                    <td><span class="sig" :style="'--c:' + getSignalColor(r.signal)" x-text="r.signal"></span></td>
+                                                    <td class="text-xs muted" x-text="r.concall_grounded === 1 ? 'Web search' : (r.concall_grounded === 0 ? 'Not search-grounded' : '—')"></td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
                             <div class="card scroll">
                                 <div class="px-4 pt-3 h2" x-text="'Top ' + indTopN + ' by ' + indScoreType.toLowerCase()"></div>
                                 <table class="tbl">
@@ -1570,6 +1610,9 @@ function app() {
         indMinScore: 0,
         indMaxScore: 100,
         indTopN: 15,
+        indTrendCompany: '',
+        indTrendRows: [],
+        indTrendLoading: false,
         indAllRaw: [],
         indSectorList: [],
         indSelectedSectors: [],
@@ -2184,6 +2227,95 @@ function app() {
         async refreshIndividualData() {
             await this.fetchJSON('/api/individual/refresh');
             await Promise.all([this.loadIndividualData(), this.loadDateIndex()]);
+            if (this.activeModule === 'individual' && this.indTab === 'Overview') this.loadIndTrend();
+        },
+
+        // ── Score trend (Overview tab) ──
+        get indTrendCompanies() {
+            const names = new Set(this.indFilteredData.map(r => r.Company));
+            if (this.indTrendCompany) names.add(this.indTrendCompany);
+            return [...names].sort((a, b) => a.localeCompare(b));
+        },
+
+        async loadIndTrend() {
+            // No pick yet: default to the top-ranked company; the indTrendCompany watcher then loads it
+            if (!this.indTrendCompany) {
+                const first = this.indFilteredData[0];
+                if (first) this.indTrendCompany = first.Company;
+                return;
+            }
+            const company = this.indTrendCompany;
+            this.indTrendLoading = true;
+            const res = await this.fetchJSON('/api/individual/history?company=' + encodeURIComponent(company));
+            if (company !== this.indTrendCompany) return;  // a newer pick is loading
+            this.indTrendRows = res?.data || [];
+            this.indTrendLoading = false;
+            this.$nextTick(() => this.renderIndTrend());
+        },
+
+        renderIndTrend(retry = true) {
+            const el = document.getElementById('indTrendChart');
+            if (!el || !window.Plotly) return;
+            if (!this.indTrendRows.length) { Plotly.purge(el); return; }
+            if (!el.offsetParent) {   // tab not shown yet (Alpine still flushing x-show): try once more next frame
+                if (retry) requestAnimationFrame(() => this.renderIndTrend(false));
+                return;
+            }
+            const dark = this.darkMode;
+            const css = getComputedStyle(document.documentElement);
+            const v = name => css.getPropertyValue(name).trim();
+            const surface = v('--card'), ink = v('--ink'), muted = v('--muted'), grid = v('--line2'), axis = v('--line');
+            // Categorical slots 1-2 (blue, orange), stepped per mode; validated on #FFFFFF / #171A20
+            const series = [
+                { key: 'financial_score', name: 'Financial', color: dark ? '#338ced' : '#257de0' },
+                { key: 'concall_score',   name: 'Concall',   color: dark ? '#e76624' : '#f47230' },
+            ];
+            const rows = this.indTrendRows;
+            const traces = [], annotations = [];
+            for (const s of series) {
+                const pts = rows.filter(r => r[s.key] !== null && r[s.key] !== undefined);
+                if (!pts.length) continue;
+                traces.push({
+                    type: 'scatter', mode: 'lines+markers', name: s.name,
+                    x: pts.map(r => r.snapshot_date), y: pts.map(r => r[s.key]),
+                    line: { color: s.color, width: 2 },
+                    marker: { color: s.color, size: 9, line: { color: surface, width: 2 } },
+                    hovertemplate: s.name + ': %{y}<extra></extra>',
+                });
+                const last = pts[pts.length - 1];
+                annotations.push({   // direct label at the line's end, in text ink (identity comes from the marker)
+                    x: last.snapshot_date, y: last[s.key], xanchor: 'left', xshift: 10, showarrow: false,
+                    text: s.name + ' ' + this.fmtScore(last[s.key]), font: { color: ink, size: 12 },
+                });
+            }
+            // Pad the date axis so a single snapshot is centred and end labels have room
+            const dates = rows.map(r => new Date(r.snapshot_date + 'T00:00:00').getTime());
+            const day = 86400000, lo = Math.min(...dates), hi = Math.max(...dates);
+            const pad = Math.max(20 * day, (hi - lo) * 0.08);
+            const iso = t => new Date(t).toISOString().slice(0, 10);
+            // Two labels at nearly the same height would overlap: nudge them apart
+            if (annotations.length === 2 && Math.abs(annotations[0].y - annotations[1].y) < 6) {
+                const up = annotations[0].y >= annotations[1].y ? 0 : 1;
+                annotations[up].yshift = 9; annotations[1 - up].yshift = -9;
+            }
+            // One snapshot: tick its exact date (a month tick would sit beside the point).
+            // Up to a year: monthly ticks. Longer: let Plotly space them so labels don't crowd.
+            const xTicks = lo === hi
+                ? { tickvals: [rows[0].snapshot_date], ticktext: [new Date(lo).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })] }
+                : (hi - lo <= 366 * day ? { tickformat: '%b %Y', dtick: 'M1' } : { tickformat: '%b %Y' });
+            Plotly.react(el, traces, {
+                height: 300, margin: { l: 40, r: 120, t: 30, b: 36 },
+                paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+                font: { family: 'inherit', color: muted, size: 12 },
+                showlegend: traces.length > 1,
+                legend: { orientation: 'h', x: 0, y: 1.12, font: { color: ink } },
+                hovermode: 'x unified',
+                hoverlabel: { bgcolor: surface, bordercolor: axis, font: { color: ink } },
+                xaxis: { type: 'date', range: [iso(lo - pad), iso(hi + pad)], showgrid: false, linecolor: axis,
+                         ...xTicks, showspikes: true, spikecolor: axis, spikethickness: 1, spikedash: 'solid' },
+                yaxis: { range: [0, 105], tickvals: [0, 20, 40, 60, 80, 100], gridcolor: grid, zeroline: false, fixedrange: true },
+                annotations,
+            }, { displayModeBar: false, responsive: true });
         },
 
         toggleAllIndSectors() {
@@ -2720,12 +2852,19 @@ function app() {
                 ['sp_modelScreener', 'sp_modelScore', 'sp_modelJson'].forEach(k => this.$watch(k, () => dirty('sector')));
                 this.$watch('ip_models', () => dirty('individual'));
             });
+            // Score trend: load when the Overview tab becomes visible or the company changes; restyle on theme change
+            const trendVisible = () => this.activeModule === 'individual' && this.indTab === 'Overview';
+            this.$watch('indTab', () => { if (trendVisible()) this.loadIndTrend(); });
+            this.$watch('activeModule', () => { if (trendVisible()) this.loadIndTrend(); });
+            this.$watch('indTrendCompany', () => { if (trendVisible()) this.loadIndTrend(); });
+            this.$watch('darkMode', () => this.$nextTick(() => this.renderIndTrend()));
             this.$watch('indSelectedSectors', () => {
                 this.indSectorSelectAll = this.indSelectedSectors.length === this.indSectorList.length;
                 this.loadIndTierSummary();
             });
             await Promise.all([this.loadSectorData(), this.loadIndividualData(), this.loadDateIndex()]);
             this.loading.dashboard = false;
+            if (trendVisible()) this.loadIndTrend();
             // Load default prompts for pipelines
             this.resetSectorPrompts();
             this.resetIndividualPrompts();
