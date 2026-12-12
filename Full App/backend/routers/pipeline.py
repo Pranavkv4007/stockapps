@@ -236,7 +236,7 @@ async def model_options():
 # ── Model presets & applied selection ──
 # Best-suited alias per step for each provider. Extraction/formatting steps get the
 # cheaper/faster model; reasoning, scoring and search-grounded steps get the stronger one.
-# The OpenAI preset equals the pipelines' existing defaults.
+# The Gemini individual preset is also the frontend's default selection for the individual pipeline.
 MODEL_PRESETS = {
     "openai": {
         "sector": {"model_screener": "gpt4o", "model_score": "openai", "model_json": "gpt4o"},
@@ -245,8 +245,8 @@ MODEL_PRESETS = {
     },
     "gemini": {
         "sector": {"model_screener": "gemini-flash", "model_score": "gemini-pro", "model_json": "gemini-flash"},
-        "individual": {"step1": "gemini-flash", "step2": "gemini-flash", "step3": "gemini-flash", "step4": "gemini-flash",
-                       "step5": "gemini-pro", "step6": "gemini-pro", "step7": "gemini-pro"},
+        "individual": {"step1": "gemini-flash", "step2": "gemini-flash-lite", "step3": "gemini-flash", "step4": "gemini-flash",
+                       "step5": "gemini-pro", "step6": "gemini-pro", "step7": "gemini-flash"},
     },
 }
 

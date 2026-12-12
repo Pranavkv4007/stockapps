@@ -266,10 +266,16 @@ def delete_sector_folder(sector_name: str, confirm: str = Query("")):
 
 @router.delete("/company/{sector_name}/{company}")
 def delete_company_files(sector_name: str, company: str, types: str = Query("")):
-    """Delete company files within a sector (types: main, score)."""
+    """Delete company files within a sector (types: main, score).
+
+    Deleting the financial analysis (main) also deletes all of the company's
+    Individual_Stocks/ files (analysis, Walk the Talk, concall score), which were built from it.
+    """
     sector_path = os.path.join(SECTOR_DIR, sector_name)
     if not os.path.isdir(sector_path):
         raise HTTPException(status_code=404, detail="Sector not found")
+    if not company or os.path.basename(company) != company:
+        raise HTTPException(status_code=400, detail="Invalid company name")
     type_list = [t.strip() for t in types.split(",") if t.strip()]
     file_map = {
         "main": os.path.join(sector_path, f"{company}.txt"),
@@ -280,8 +286,15 @@ def delete_company_files(sector_name: str, company: str, types: str = Query(""))
         if t in file_map and os.path.exists(file_map[t]):
             try:
                 os.remove(file_map[t])
-                deleted.append(os.path.basename(file_map[t]))
+                deleted.append(f"Sector/{sector_name}/{os.path.basename(file_map[t])}")
             except Exception as e:
                 errors.append(str(e))
+    if "main" in type_list:
+        # Lazy import: individual router imports nothing from here, but keep load order independent
+        from backend.routers import individual as individual_router
+        d, e = individual_router.remove_individual_files(company, list(individual_router.INDIVIDUAL_SUFFIXES))
+        deleted += d
+        errors += e
+        individual_router._refresh()
     _refresh()
     return {"deleted": deleted, "errors": errors}

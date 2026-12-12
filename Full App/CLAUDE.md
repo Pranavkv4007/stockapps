@@ -49,6 +49,7 @@ Full App/
 - `GET /api/export-all` — ZIP download of all data
 - `GET /api/sector/combined|all|summary|sectors|detail/{name}|download/*`
 - `GET /api/individual/scores|comparison|aligned|divergent|missing|tier-summary|download/*|freshness`
+- `GET /api/individual/report/{company}` — raw text of the company's three report files (`financial`, `walkthetalk`, `concall_score`) plus `ungrounded` (Walk the Talk carries the synthesis disclaimer); only names already in `Individual_Stocks/` are served. Feeds the frontend report viewer
 - `GET /api/individual/sectors` — sectors present among analysed stocks + raw `sector_map.json`; `/scores` rows carry a `Sector` field (`Unmapped` if absent) and `/tier-summary` accepts repeated `?sector=`
 
 ### Pipeline APIs (execute LLM pipelines)
@@ -70,7 +71,7 @@ Single-page HTML app using:
 - **Plotly.js** for charts
 - **marked.js** for markdown rendering
 
-Modules: Dashboard, Sector Screener, Individual Stocks, Pipeline Runner
+Layout: left sidebar nav + top bar (date filter, search, export, dark mode). Views (`activeModule`, deep-linkable as `#<view>` / `#report/<Company>`): Overview (`dashboard`), Individual stocks (`individual`, default sub-tab Stocks), Sectors (`sector`), Report viewer (`report`), Sector pipeline, Individual pipeline (config left; progress, cache prompt, logs, results right), Settings (system-prompt overrides, sent with the next run), Files (`fileManager`). Signal/score colours come from the existing `getSignalColor` / `getScoreColor` helpers (Law #1 colour copy) and are shown as dots, not recoloured
 
 ## Key Design Decisions
 

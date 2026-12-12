@@ -19,7 +19,7 @@ from backend.services.individual_service import (
     get_tier_summary,
     get_data_freshness,
 )
-from backend.config import INDIVIDUAL_DIR
+from backend.config import INDIVIDUAL_DIR, SECTOR_DIR
 from backend.services.sector_map_service import company_to_sector, load_sector_map
 
 router = APIRouter(prefix="/api/individual", tags=["individual"])
@@ -231,24 +231,86 @@ def get_files():
     return {"companies": _scan_individual_files()}
 
 
+@router.get("/report/{company}")
+def get_report(company: str):
+    """Raw text of a company's three report files, for the frontend report viewer.
+
+    Only names that already exist in Individual_Stocks/ are served, so the path
+    parameter can never reach outside that folder.
+    """
+    if company not in _scan_individual_files():
+        raise HTTPException(status_code=404, detail=f"No report files for '{company}'")
+
+    def _read(suffix: str) -> str:
+        path = os.path.join(INDIVIDUAL_DIR, f"{company}{suffix}")
+        if not os.path.exists(path):
+            return ""
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+
+    walkthetalk = _read("_concall.txt")
+    return {
+        "company": company,
+        "financial": _read(".txt"),
+        "walkthetalk": walkthetalk,
+        "concall_score": _read("_concall_score.txt"),
+        # Walk the Talk written without search grounding carries this banner (individual_pipeline._SYNTHESIS_DISCLAIMER)
+        "ungrounded": "NOT SEARCH-GROUNDED" in walkthetalk,
+    }
+
+
+INDIVIDUAL_SUFFIXES = {"main": ".txt", "concall": "_concall.txt", "concall_score": "_concall_score.txt"}
+
+
+def remove_individual_files(company: str, type_list: list[str]) -> tuple[list[str], list[str]]:
+    """Delete the given file types for a company in Individual_Stocks/. Returns (deleted, errors)."""
+    deleted, errors = [], []
+    if not company or os.path.basename(company) != company:
+        return deleted, [f"Invalid company name: {company!r}"]
+    for t in type_list:
+        suffix = INDIVIDUAL_SUFFIXES.get(t)
+        if not suffix:
+            continue
+        path = os.path.join(INDIVIDUAL_DIR, f"{company}{suffix}")
+        if os.path.exists(path):
+            try:
+                os.remove(path)
+                deleted.append(f"Individual_Stocks/{company}{suffix}")
+            except Exception as e:
+                errors.append(str(e))
+    return deleted, errors
+
+
+def remove_sector_financial_txt(company: str) -> tuple[list[str], list[str]]:
+    """Delete Sector/*/{company}.txt — the scraped financial text (individual Step-1 cache)."""
+    deleted, errors = [], []
+    if not company or os.path.basename(company) != company or not os.path.isdir(SECTOR_DIR):
+        return deleted, errors
+    for sector_name in sorted(os.listdir(SECTOR_DIR)):
+        path = os.path.join(SECTOR_DIR, sector_name, f"{company}.txt")
+        if os.path.isfile(path):
+            try:
+                os.remove(path)
+                deleted.append(f"Sector/{sector_name}/{company}.txt")
+            except Exception as e:
+                errors.append(str(e))
+    return deleted, errors
+
+
 @router.delete("/files/{company}")
 def delete_individual_files(company: str, types: str = Query("")):
-    """Delete specific file types for a company (types: main, concall, concall_score)."""
+    """Delete specific file types for a company (types: main, concall, concall_score).
+
+    Deleting the analysis (main) also deletes the company's financial .txt in every
+    Sector/ folder, since that scraped text is what the analysis was built from.
+    """
     if not os.path.isdir(INDIVIDUAL_DIR):
         raise HTTPException(status_code=404, detail="Individual_Stocks directory not found")
     type_list = [t.strip() for t in types.split(",") if t.strip()]
-    file_map = {
-        "main": os.path.join(INDIVIDUAL_DIR, f"{company}.txt"),
-        "concall": os.path.join(INDIVIDUAL_DIR, f"{company}_concall.txt"),
-        "concall_score": os.path.join(INDIVIDUAL_DIR, f"{company}_concall_score.txt"),
-    }
-    deleted, errors = [], []
-    for t in type_list:
-        if t in file_map and os.path.exists(file_map[t]):
-            try:
-                os.remove(file_map[t])
-                deleted.append(os.path.basename(file_map[t]))
-            except Exception as e:
-                errors.append(str(e))
+    deleted, errors = remove_individual_files(company, type_list)
+    if "main" in type_list:
+        d, e = remove_sector_financial_txt(company)
+        deleted += d
+        errors += e
     _refresh()
     return {"deleted": deleted, "errors": errors}
