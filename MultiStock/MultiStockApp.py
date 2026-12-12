@@ -1348,6 +1348,12 @@ def run_company_pipeline(url, progress):
             with open(concall_score_path, "w", encoding="utf-8") as f:
                 f.write(result)
             add_log(f"Saved concall score: {concall_score_path}")
+            # Score history DB (Full App service; stores only if >30 days since last snapshot)
+            try:
+                from backend.services.score_history_service import record_snapshot
+                record_snapshot(company_name, INDIVIDUAL_STOCKS_DIR)
+            except Exception as e:
+                add_log(f"WARNING: score history not updated: {e}")
 
         concall_score = extract_credibility_score(concall_score_path)
         forward_growth = extract_forward_guided_growth(concall_score_path)

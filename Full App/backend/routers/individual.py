@@ -191,6 +191,14 @@ def freshness():
     return {"files": get_data_freshness()}
 
 
+@router.get("/history")
+def score_history(company: str | None = Query(None)):
+    """Dated score snapshots from score_history.db (one per company per run, >30 days apart)."""
+    from backend.services.score_history_service import get_history
+    rows = get_history(company)
+    return {"data": rows, "count": len(rows)}
+
+
 @router.post("/refresh")
 def refresh():
     """Refresh cached data."""

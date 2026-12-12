@@ -216,6 +216,13 @@ def load_individual_scores() -> pd.DataFrame:
     except Exception:
         pass
 
+    # Record any new runs (incl. ones made from the Streamlit apps) in the score-history DB
+    try:
+        from backend.services.score_history_service import sync_all
+        sync_all(INDIVIDUAL_DIR)
+    except Exception:
+        pass
+
     # Merge into a single DataFrame
     all_companies = sorted(set(overall_scores.keys()) | set(credibility_scores.keys()))
     records = []

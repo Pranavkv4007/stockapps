@@ -51,6 +51,7 @@ Full App/
 - `GET /api/individual/scores|comparison|aligned|divergent|missing|tier-summary|download/*|freshness`
 - `GET /api/individual/report/{company}` — raw text of the company's three report files (`financial`, `walkthetalk`, `concall_score`) plus `ungrounded` (Walk the Talk carries the synthesis disclaimer); only names already in `Individual_Stocks/` are served. Feeds the frontend report viewer
 - `GET /api/individual/urls?company=` — screener URL per analysed company for reruns: Stock_Sets `progress.json` → sector CSV `url` column → rebuilt from the NSE/BSE ticker in the Step-1 `Sector/*/{Company}.txt` (`source` says which; `null` = user must type it)
+- `GET /api/individual/history?company=` — dated score snapshots from `score_history.db` (all companies if `company` omitted), for score trends. Backfill/print: `python -m backend.services.score_history_service` from `Full App/`
 - `GET /api/individual/sectors` — sectors present among analysed stocks + raw `sector_map.json`; `/scores` rows carry a `Sector` field (`Unmapped` if absent) and `/tier-summary` accepts repeated `?sector=`
 
 ### Pipeline APIs (execute LLM pipelines)

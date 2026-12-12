@@ -1021,6 +1021,13 @@ def run_step_7():
     with open(full_path, "w", encoding="utf-8") as f:
         f.write(result)
     add_log(f"Saved Concall Score to: {full_path}")
+    # Score history DB (Full App service; stores only if >30 days since last snapshot)
+    try:
+        from backend.services.score_history_service import record_snapshot
+        if record_snapshot(company_name, INDIVIDUAL_STOCKS_DIR):
+            add_log("Score history: snapshot added.")
+    except Exception as e:
+        add_log(f"WARNING: score history not updated: {e}")
     add_log("Step 7 complete.")
     return True
 

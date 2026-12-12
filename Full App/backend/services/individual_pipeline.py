@@ -478,4 +478,12 @@ async def _step_7(run_id, r, log, sp_concall_score, model):
     with open(full_path, "w", encoding="utf-8") as f:
         f.write(result)
     log(f"Saved Concall Score to: {full_path} [source: {data_source}]")
+    try:
+        from backend.services.score_history_service import record_snapshot
+        if record_snapshot(company_name):
+            log("Score history: snapshot added.")
+        else:
+            log("Score history: not added (last snapshot is 30 days old or less).")
+    except Exception as e:
+        log(f"WARNING: score history not updated: {e}")
     return True
