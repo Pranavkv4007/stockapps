@@ -15,6 +15,7 @@ Backfill / print:  (from Full App/)  ..\\.venv\\Scripts\\python.exe -m backend.s
 import os
 import sqlite3
 import datetime
+from contextlib import contextmanager
 
 from backend.config import INDIVIDUAL_DIR, SCORE_HISTORY_DB
 from backend.services.individual_service import (
@@ -53,11 +54,18 @@ _COLUMNS = ["company", "snapshot_date", "period", "financial_score", "concall_sc
             "sector", "recorded_at"]
 
 
-def _connect(db_path: str | None = None) -> sqlite3.Connection:
+@contextmanager
+def _connect(db_path: str | None = None):
+    """Commit on success, roll back on error, and ALWAYS close: an open sqlite handle locks
+    score_history.db on Windows (a running Full App then blocks git checkout/merge)."""
     conn = sqlite3.connect(db_path or SCORE_HISTORY_DB)
-    conn.row_factory = sqlite3.Row
-    conn.executescript(_SCHEMA)
-    return conn
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.executescript(_SCHEMA)
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def _file_date(path: str) -> datetime.date | None:
