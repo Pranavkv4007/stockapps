@@ -1248,31 +1248,24 @@
                     <template x-if="Object.keys(fm_indFiles).length > 0">
                         <div class="flex flex-col gap-4">
                             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                <div class="card px-4 py-3"><div class="text-xs muted">Companies</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="fmIndFiltered().length + (fmIndFiltered().length !== Object.keys(fm_indFiles).length ? ' / ' + Object.keys(fm_indFiles).length : '')"></div></div>
-                                <div class="card px-4 py-3"><div class="text-xs muted">Analysis files</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="fmIndFiltered().filter(([, f]) => f.main).length"></div></div>
-                                <div class="card px-4 py-3"><div class="text-xs muted">Walk the Talk files</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="fmIndFiltered().filter(([, f]) => f.concall).length"></div></div>
-                                <div class="card px-4 py-3"><div class="text-xs muted">Concall score files</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="fmIndFiltered().filter(([, f]) => f.concall_score).length"></div></div>
+                                <div class="card px-4 py-3"><div class="text-xs muted">Companies</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="Object.keys(fm_indFiles).length"></div></div>
+                                <div class="card px-4 py-3"><div class="text-xs muted">Analysis files</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="Object.values(fm_indFiles).filter(f => f.main).length"></div></div>
+                                <div class="card px-4 py-3"><div class="text-xs muted">Walk the Talk files</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="Object.values(fm_indFiles).filter(f => f.concall).length"></div></div>
+                                <div class="card px-4 py-3"><div class="text-xs muted">Concall score files</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="Object.values(fm_indFiles).filter(f => f.concall_score).length"></div></div>
                             </div>
-                            <div class="card p-4 flex flex-wrap items-end gap-3">
-                                <label class="flex flex-col gap-1.5 flex-1 min-w-[200px]"><span class="lbl">Search</span><input type="search" class="inp" x-model="fm_indSearch" placeholder="Company name…"></label>
-                                <label class="flex flex-col gap-1.5"><span class="lbl">Date of</span>
-                                    <select class="inp w-48" x-model="fm_indDateField">
-                                        <option value="latest">Latest file</option>
-                                        <option value="main">Analysis (.txt)</option>
-                                        <option value="concall">Concall (_concall.txt)</option>
-                                        <option value="concall_score">Score (_concall_score.txt)</option>
-                                    </select>
-                                </label>
-                                <label class="flex flex-col gap-1.5"><span class="lbl">From</span><input type="date" class="inp" x-model="fm_indDateFrom" :max="fm_indDateTo || null"></label>
-                                <label class="flex flex-col gap-1.5"><span class="lbl">To</span><input type="date" class="inp" x-model="fm_indDateTo" :min="fm_indDateFrom || null"></label>
-                                <div class="flex gap-1">
-                                    <template x-for="days in [7, 30, 90]" :key="days"><button class="btn btn-sm" style="height: 38px" @click="fmIndSetLastDays(days)" x-text="'Last ' + days + 'd'"></button></template>
-                                    <button x-show="fm_indDateFrom || fm_indDateTo" class="btn btn-sm btn-danger" style="height: 38px" @click="fm_indDateFrom = ''; fm_indDateTo = ''">Clear</button>
-                                </div>
+                            <!-- File-age tabs: filter the company table below (click again to show all) -->
+                            <div class="flex flex-wrap items-center gap-2">
+                                <input type="search" class="inp" style="width: 240px; height: 32px" x-model="fm_indSearch" placeholder="Search company…">
+                                <span class="lbl ml-2 mr-1">File age</span>
+                                <template x-for="[key, label] in fmAgeBuckets" :key="key">
+                                    <button class="btn btn-sm" :class="fm_indAge === key && 'btn-dark'" @click="fm_indAge = fm_indAge === key ? '' : key; fm_indSelectedCompany = ''; fm_indSelectedTypes = []" x-text="label + ' (' + fmIndAgeList(key).length + ')'"></button>
+                                </template>
+                                <button x-show="fm_indAge" class="btn btn-sm btn-danger" @click="fm_indAge = ''">Show all</button>
+                                <span class="faint text-xs ml-1">by latest file date</span>
                             </div>
                             <div class="card scroll" style="max-height: 420px">
                                 <table class="tbl">
-                                    <thead><tr><th>Company</th><th>Analysis</th><th>Walk the Talk</th><th>Concall score</th><th class="num" x-text="{latest: 'Latest file', main: 'Analysis date', concall: 'Concall date', concall_score: 'Score date'}[fm_indDateField]"></th></tr></thead>
+                                    <thead><tr><th>Company</th><th>Analysis</th><th>Walk the Talk</th><th>Concall score</th><th class="num">Latest file</th></tr></thead>
                                     <tbody>
                                         <template x-for="[company, files] in fmIndFiltered()" :key="company">
                                             <tr class="click" @click="openReport(company)">
@@ -1285,7 +1278,7 @@
                                         </template>
                                     </tbody>
                                 </table>
-                                <p x-show="fmIndFiltered().length === 0" class="text-sm faint text-center py-6">No companies match the current filters.</p>
+                                <p x-show="fmIndFiltered().length === 0" class="text-sm faint text-center py-6">No companies match the search / file-age tab.</p>
                             </div>
                             <div class="card p-5 flex flex-col gap-3">
                                 <h3 class="h2">Delete files</h3>
@@ -1305,7 +1298,7 @@
                                 </div>
                                 <template x-if="fm_indSelectedTypes.length > 0">
                                     <div class="flex flex-wrap items-center gap-3">
-                                        <span class="text-[13px] text-amber-700 dark:text-amber-400" x-text="'About to delete ' + fm_indSelectedTypes.length + ' file(s) for ' + fm_indSelectedCompany"></span>
+                                        <span class="text-[13px] text-amber-700 dark:text-amber-400" x-text="'About to delete ' + fm_indSelectedTypes.length + ' file(s) for ' + fm_indSelectedCompany + (fm_indSelectedTypes.includes('main') ? ' — and its financial .txt in Sector/ (the analysis was built from it)' : '')"></span>
                                         <button class="btn btn-danger-solid" @click="deleteIndividualFiles()">Delete selected</button>
                                     </div>
                                 </template>
@@ -1328,31 +1321,28 @@
                     <template x-if="Object.keys(fm_sectorFiles).length > 0">
                         <div class="flex flex-col gap-4">
                             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                <div class="card px-4 py-3"><div class="text-xs muted">Sectors</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="fmSfSectors().length + (fmSfSectors().length !== Object.keys(fm_sectorFiles).length ? ' / ' + Object.keys(fm_sectorFiles).length : '')"></div></div>
-                                <div class="card px-4 py-3"><div class="text-xs muted">Companies</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="fmSfSectors().reduce((t, s) => t + fmSfCompanies(s).length, 0)"></div></div>
-                                <div class="card px-4 py-3"><div class="text-xs muted">Analysis files</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="fmSfSectors().reduce((t, s) => t + fmSfCompanies(s).filter(([, c]) => c.main).length, 0)"></div></div>
-                                <div class="card px-4 py-3"><div class="text-xs muted">Score files</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="fmSfSectors().reduce((t, s) => t + fmSfCompanies(s).filter(([, c]) => c.score).length, 0)"></div></div>
+                                <div class="card px-4 py-3"><div class="text-xs muted">Sectors</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="Object.keys(fm_sectorFiles).length"></div></div>
+                                <div class="card px-4 py-3"><div class="text-xs muted">Companies</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="Object.values(fm_sectorFiles).reduce((t, s) => t + Object.keys(s.companies || {}).length, 0)"></div></div>
+                                <div class="card px-4 py-3"><div class="text-xs muted">Analysis files</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="Object.values(fm_sectorFiles).reduce((t, s) => t + Object.values(s.companies || {}).filter(c => c.main).length, 0)"></div></div>
+                                <div class="card px-4 py-3"><div class="text-xs muted">Score files</div><div class="text-2xl font-semibold tabular-nums mt-1" x-text="Object.values(fm_sectorFiles).reduce((t, s) => t + Object.values(s.companies || {}).filter(c => c.score).length, 0)"></div></div>
+                            </div>
+                            <!-- Sector search + file-age tabs: filter the Sector list and its company table (click again to show all) -->
+                            <div class="flex flex-wrap items-center gap-2">
+                                <input type="search" class="inp" style="width: 240px; height: 32px" x-model="fm_sfSearch" placeholder="Search sector…">
+                                <span class="lbl ml-2 mr-1">File age</span>
+                                <template x-for="[key, label] in fmAgeBuckets" :key="key">
+                                    <button class="btn btn-sm" :class="fm_sfAge === key && 'btn-dark'" @click="fm_sfAge = fm_sfAge === key ? '' : key; fm_sfCoSelectedCompany = ''; fm_sfCoSelectedTypes = []" x-text="label + ' (' + fmSfAgeCount(key) + ')'"></button>
+                                </template>
+                                <button x-show="fm_sfAge" class="btn btn-sm btn-danger" @click="fm_sfAge = ''">Show all</button>
+                                <span class="faint text-xs ml-1">by latest file date</span>
                             </div>
                             <div class="card p-4 flex flex-wrap items-end gap-3">
-                                <label class="flex flex-col gap-1.5 flex-1 min-w-[240px]"><span class="lbl">Sector</span>
+                                <label class="flex flex-col gap-1.5 flex-1 min-w-[240px]"><span class="lbl" x-text="'Sector (' + fmSfSectors().length + ')'"></span>
                                     <select class="inp" x-model="fm_selectedSector" @change="fm_sfSelectedTypes = []; fm_sfCoSelectedCompany = ''; fm_sfCoSelectedTypes = []; fm_sfConfirmText = ''; fm_sfStatus = null">
                                         <option value="">— select —</option>
-                                        <template x-for="sector in fmSfSectors()" :key="sector"><option :value="sector" x-text="fmSfDateActive() ? sector + ' (' + fmSfCompanies(sector).length + ' matching)' : sector"></option></template>
+                                        <template x-for="sector in fmSfSectors()" :key="sector"><option :value="sector" x-text="fm_sfAge ? sector + ' (' + fmSfCompanies(sector).length + ' matching)' : sector"></option></template>
                                     </select>
                                 </label>
-                                <label class="flex flex-col gap-1.5"><span class="lbl">Date of</span>
-                                    <select class="inp w-44" x-model="fm_sfDateField">
-                                        <option value="latest">Latest file</option>
-                                        <option value="main">Analysis (.txt)</option>
-                                        <option value="score">Score (_Score.txt)</option>
-                                    </select>
-                                </label>
-                                <label class="flex flex-col gap-1.5"><span class="lbl">From</span><input type="date" class="inp" x-model="fm_sfDateFrom" :max="fm_sfDateTo || null"></label>
-                                <label class="flex flex-col gap-1.5"><span class="lbl">To</span><input type="date" class="inp" x-model="fm_sfDateTo" :min="fm_sfDateFrom || null"></label>
-                                <div class="flex gap-1">
-                                    <template x-for="days in [7, 30, 90]" :key="days"><button class="btn btn-sm" style="height: 38px" @click="fmSfSetLastDays(days)" x-text="'Last ' + days + 'd'"></button></template>
-                                    <button x-show="fmSfDateActive()" class="btn btn-sm btn-danger" style="height: 38px" @click="fm_sfDateFrom = ''; fm_sfDateTo = ''">Clear</button>
-                                </div>
                             </div>
 
                             <template x-if="fm_selectedSector && fm_sectorFiles[fm_selectedSector]">
@@ -1385,7 +1375,7 @@
                                         <h3 class="h2">Company files</h3>
                                         <div class="scroll" style="max-height: 300px; border-radius: 0">
                                             <table class="tbl">
-                                                <thead><tr><th>Company</th><th>Analysis</th><th>Score</th><th class="num" x-text="{latest: 'Latest file', main: 'Analysis date', score: 'Score date'}[fm_sfDateField]"></th></tr></thead>
+                                                <thead><tr><th>Company</th><th>Analysis</th><th>Score</th><th class="num">Latest file</th></tr></thead>
                                                 <tbody>
                                                     <template x-for="[co, files] in fmSfCompanies(fm_selectedSector)" :key="co">
                                                         <tr>
@@ -1398,7 +1388,7 @@
                                                     </template>
                                                 </tbody>
                                             </table>
-                                            <p x-show="fmSfCompanies(fm_selectedSector).length === 0" class="text-sm faint text-center py-6">No companies match the current date filter.</p>
+                                            <p x-show="fmSfCompanies(fm_selectedSector).length === 0" class="text-sm faint text-center py-6">No companies in this file-age tab.</p>
                                         </div>
                                         <div class="grid md:grid-cols-2 gap-4 pt-3" style="border-top: 1px solid var(--line2)">
                                             <label class="flex flex-col gap-1.5"><span class="lbl">Delete files for company</span>
@@ -1415,7 +1405,7 @@
                                         </div>
                                         <template x-if="fm_sfCoSelectedTypes.length > 0">
                                             <div class="flex flex-wrap items-center gap-3">
-                                                <span class="text-[13px] text-amber-700 dark:text-amber-400" x-text="'Delete ' + fm_sfCoSelectedTypes.length + ' file(s) for ' + fm_sfCoSelectedCompany + ' in ' + fm_selectedSector + '?'"></span>
+                                                <span class="text-[13px] text-amber-700 dark:text-amber-400" x-text="'Delete ' + fm_sfCoSelectedTypes.length + ' file(s) for ' + fm_sfCoSelectedCompany + ' in ' + fm_selectedSector + (fm_sfCoSelectedTypes.includes('main') ? ' — and ALL its Individual_Stocks files (analysis, Walk the Talk, concall score)' : '') + '?'"></span>
                                                 <button class="btn btn-danger-solid" @click="deleteCompanyFiles()">Delete selected</button>
                                             </div>
                                         </template>
@@ -1553,22 +1543,21 @@ function app() {
         fm_tab: 'individual',
         fm_indFiles: {},
         fm_indSearch: '',
-        fm_indDateField: 'latest',
-        fm_indDateFrom: '',
-        fm_indDateTo: '',
         fm_indSelectedCompany: '',
         fm_indSelectedTypes: [],
         fm_indStatus: null,
         fm_sectorFiles: {},
         fm_selectedSector: '',
-        fm_sfDateField: 'latest',
-        fm_sfDateFrom: '',
-        fm_sfDateTo: '',
+        fm_sfSearch: '',
         fm_sfSelectedTypes: [],
         fm_sfConfirmText: '',
         fm_sfCoSelectedCompany: '',
         fm_sfCoSelectedTypes: [],
         fm_sfStatus: null,
+        // File-age tabs ('' = closed): latest = < 30 days old, older30 / older90 = older than that
+        fmAgeBuckets: [['latest', 'Latest (< 30 days)'], ['older30', 'Older than 30 days'], ['older90', 'Older than 90 days']],
+        fm_indAge: '',
+        fm_sfAge: '',
 
         // Individual Pipeline state
         ip_url: '',
@@ -2424,32 +2413,48 @@ function app() {
             if (!this.fm_indSelectedCompany || !this.fm_indSelectedTypes.length) return;
             const types = this.fm_indSelectedTypes.join(',');
             const res = await fetch(`/api/individual/files/${encodeURIComponent(this.fm_indSelectedCompany)}?types=${types}`, { method: 'DELETE' }).then(r => r.json());
+            if (res.deleted?.length) {
+                await this.loadIndividualFiles();
+                // Deleting the analysis also removed its Sector/ financial .txt
+                if (res.deleted.some(p => p.startsWith('Sector/'))) await this.loadSectorFiles();
+            }
             this.fm_indStatus = res;
             this.fm_indSelectedTypes = [];
-            if (res.deleted?.length) await this.loadIndividualFiles();
         },
-        // Date shown/filtered for a company, per the selected date field (ISO yyyy-mm-dd or null)
+        // Newest date among a company's files (ISO yyyy-mm-dd or null)
         fmIndDate(files) {
-            if (this.fm_indDateField === 'latest') {
-                return [files.main_date, files.concall_date, files.concall_score_date].filter(Boolean).sort().pop() || null;
-            }
-            return files[this.fm_indDateField + '_date'] || null;
+            return [files.main_date, files.concall_date, files.concall_score_date].filter(Boolean).sort().pop() || null;
         },
-        // [company, files] entries matching search + date range, sorted by name
+        // [company, files] entries matching the company search and the selected file-age tab, by name
         fmIndFiltered() {
-            const q = this.fm_indSearch.toLowerCase();
-            const from = this.fm_indDateFrom, to = this.fm_indDateTo;
-            return Object.entries(this.fm_indFiles).filter(([k, files]) => {
-                if (q && !k.toLowerCase().includes(q)) return false;
-                if (!from && !to) return true;
-                const d = this.fmIndDate(files);
-                if (!d) return false;
-                return (!from || d >= from) && (!to || d <= to);
-            }).sort(([a], [b]) => a.localeCompare(b));
+            return this.fm_indAge ? this.fmIndAgeList(this.fm_indAge) : this.fmIndSearched();
         },
-        fmIndSetLastDays(days) {
-            this.fm_indDateFrom = this.fmIsoDaysAgo(days);
-            this.fm_indDateTo = '';
+        // [company, files] entries whose name contains the search text, by name
+        fmIndSearched() {
+            const q = this.fm_indSearch.trim().toLowerCase();
+            return Object.entries(this.fm_indFiles)
+                .filter(([k]) => !q || k.toLowerCase().includes(q))
+                .sort(([a], [b]) => a.localeCompare(b));
+        },
+        // Does an ISO date fall in a file-age bucket? Files with no date fall in none.
+        fmAgeMatch(d, bucket) {
+            if (!d) return false;
+            if (bucket === 'latest') return d >= this.fmIsoDaysAgo(30);
+            if (bucket === 'older30') return d < this.fmIsoDaysAgo(30);
+            if (bucket === 'older90') return d < this.fmIsoDaysAgo(90);
+            return false;
+        },
+        // Searched Individual_Stocks companies in a bucket, by name
+        fmIndAgeList(bucket) {
+            return this.fmIndSearched().filter(([, files]) => this.fmAgeMatch(this.fmIndDate(files), bucket));
+        },
+        // Companies in a bucket across the sectors matching the sector search
+        fmSfAgeCount(bucket) {
+            const q = this.fm_sfSearch.trim().toLowerCase();
+            return Object.entries(this.fm_sectorFiles)
+                .filter(([sector]) => !q || sector.toLowerCase().includes(q))
+                .reduce((t, [, info]) => t + Object.values(info.companies || {})
+                    .filter(files => this.fmAgeMatch(this.fmSfDate(files), bucket)).length, 0);
         },
         // Local-time ISO date (yyyy-mm-dd) for N days ago
         fmIsoDaysAgo(days) {
@@ -2457,35 +2462,23 @@ function app() {
             d.setDate(d.getDate() - days);
             return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         },
-        // Date shown/filtered for a sector company, per the selected date field
+        // Newest date among a sector company's files (ISO yyyy-mm-dd or null)
         fmSfDate(files) {
-            if (this.fm_sfDateField === 'latest') {
-                return [files.main_date, files.score_date].filter(Boolean).sort().pop() || null;
-            }
-            return files[this.fm_sfDateField + '_date'] || null;
+            return [files.main_date, files.score_date].filter(Boolean).sort().pop() || null;
         },
-        fmSfDateActive() {
-            return !!(this.fm_sfDateFrom || this.fm_sfDateTo);
-        },
-        // [company, files] entries of one sector matching the date range, sorted by name
+        // [company, files] entries of one sector in the selected file-age tab (all when none), by name
         fmSfCompanies(sector) {
             const companies = this.fm_sectorFiles[sector]?.companies || {};
-            const from = this.fm_sfDateFrom, to = this.fm_sfDateTo;
-            return Object.entries(companies).filter(([, files]) => {
-                if (!from && !to) return true;
-                const d = this.fmSfDate(files);
-                if (!d) return false;
-                return (!from || d >= from) && (!to || d <= to);
-            }).sort(([a], [b]) => a.localeCompare(b));
+            return Object.entries(companies)
+                .filter(([, files]) => !this.fm_sfAge || this.fmAgeMatch(this.fmSfDate(files), this.fm_sfAge))
+                .sort(([a], [b]) => a.localeCompare(b));
         },
-        // Sector names with at least one matching company (all sectors when no date filter)
+        // Sector names matching the sector search; with a file-age tab, only sectors that have a matching company
         fmSfSectors() {
+            const q = this.fm_sfSearch.trim().toLowerCase();
             return Object.keys(this.fm_sectorFiles).sort()
-                .filter(s => !this.fmSfDateActive() || this.fmSfCompanies(s).length > 0);
-        },
-        fmSfSetLastDays(days) {
-            this.fm_sfDateFrom = this.fmIsoDaysAgo(days);
-            this.fm_sfDateTo = '';
+                .filter(s => !q || s.toLowerCase().includes(q))
+                .filter(s => !this.fm_sfAge || this.fmSfCompanies(s).length > 0);
         },
         async loadSectorFiles() {
             const res = await this.fetchJSON('/api/sector/files');
@@ -2522,11 +2515,13 @@ function app() {
             if (!this.fm_selectedSector || !this.fm_sfCoSelectedCompany || !this.fm_sfCoSelectedTypes.length) return;
             const types = this.fm_sfCoSelectedTypes.join(',');
             const res = await fetch(`/api/sector/company/${encodeURIComponent(this.fm_selectedSector)}/${encodeURIComponent(this.fm_sfCoSelectedCompany)}?types=${types}`, { method: 'DELETE' }).then(r => r.json());
-            this.fm_sfStatus = res;
             this.fm_sfCoSelectedTypes = [];
             const prevSector = this.fm_selectedSector;
             await this.loadSectorFiles();
             if (this.fm_sectorFiles[prevSector]) this.fm_selectedSector = prevSector;
+            // Deleting the financial .txt also removed the company's Individual_Stocks files
+            if (res.deleted?.some(p => p.startsWith('Individual_Stocks/'))) await this.loadIndividualFiles();
+            this.fm_sfStatus = res;
         },
 
         // ── Cancel Pipeline ──
