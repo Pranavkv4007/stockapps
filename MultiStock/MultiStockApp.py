@@ -282,6 +282,25 @@ def get_subsector_details(url):
     return screener_links
 
 
+# Since ~2026-12-07 screener.in market-page titles read
+# "Top X Companies in India - List by Market Cap & PE"; Sector/ folders have
+# always been "X Companies". Strip that wrapper so pipelines keep writing to
+# (and caching from) the same folder, and replace path-unsafe characters
+# ("2/3 Wheelers", "E-Retail/ E-Commerce") so a "/" never creates nested folders.
+_SECTOR_TITLE_SUFFIX = re.compile(r"\s+in India\s*-\s*List by Market Cap.*$", re.IGNORECASE)
+
+
+def clean_sector_title(title):
+    """Normalize a screener.in market/sector page title to its Sector/ folder name."""
+    t = (title or "").strip().split("\n")[0].strip()
+    if _SECTOR_TITLE_SUFFIX.search(t):
+        t = _SECTOR_TITLE_SUFFIX.sub("", t)
+        if t.startswith("Top "):
+            t = t[4:]
+    t = re.sub(r'[<>:"/\\|?*;]', "_", t).strip()
+    return t or "Unknown"
+
+
 def get_sector_names(company_links):
     if len(company_links) < 2:
         raise ValueError(f"Expected at least 2 market links, got {len(company_links)}")
@@ -289,7 +308,7 @@ def get_sector_names(company_links):
     for link in company_links[-2:]:
         site = Website(link)
         time.sleep(1)
-        title = site.title.strip().split("\n")[0].strip()
+        title = clean_sector_title(site.title)
         sector_titles.append(title)
     return sector_titles[0], sector_titles[1]
 
