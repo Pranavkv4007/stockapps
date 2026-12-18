@@ -15,13 +15,6 @@ Sector/
 └── Sector_Combined.csv         # Auto-generated: top-scoring companies across all sectors
 ```
 
-## Current Sectors
-
-- `Capital Markets Companies/`
-- `Stockbroking & Allied Companies/`
-
-Each folder contains ~30-40 company `.txt` and `_Score.txt` files.
-
 ## CSV Format
 
 Sector CSVs have columns: `company`, `score`, `Sector`, `url`

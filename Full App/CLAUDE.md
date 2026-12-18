@@ -14,32 +14,6 @@ pip install -r backend/requirements.txt
 python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-## Architecture
-
-```
-Full App/
-├── backend/
-│   ├── main.py                    # FastAPI entry point, health/search/export endpoints
-│   ├── config.py                  # Paths, tier thresholds, signal colors, LLM model constants
-│   ├── routers/
-│   │   ├── sector.py              # /api/sector/* — combined, all, summary, detail, download
-│   │   ├── individual.py          # /api/individual/* — scores, comparison, aligned, divergent
-│   │   └── pipeline.py            # /api/pipeline/* — start/stream/cancel sector & individual pipelines
-│   └── services/
-│       ├── sector_service.py      # CSV combiner, sector aggregation (ported from ScoreVisualApp.py)
-│       ├── individual_service.py  # Score extraction, signal/tier logic (ported from Individualscoreapp.py)
-│       ├── llm_service.py         # OpenAI/Gemini client singletons, llm() dispatcher, JSON cleaning
-│       ├── scraper_service.py     # Website class (BS4), sector/company link extraction from screener.in
-│       ├── prompts.py             # Loads ALL system/user prompts from ../prompts/{sector,individual}/<NAME>.md
-│       ├── pipeline_manager.py    # In-memory run tracking, SSE event queues, singleton PipelineManager
-│       ├── sector_pipeline.py     # 8-phase sector pipeline (async, pushes SSE events)
-│       └── individual_pipeline.py # 8-step individual pipeline (async, step-by-step or full run)
-├── frontend/
-│   └── index.html                 # Single-page app: Tailwind CSS + Alpine.js + Plotly.js
-├── run.bat / run.sh               # One-command launchers
-└── STOCK_APP_INSTRUCTIONS.md      # Original build spec
-```
-
 ## API Endpoints
 
 ### Data APIs (read from files)

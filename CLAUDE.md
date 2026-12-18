@@ -163,10 +163,3 @@ streamlit run Visualizations\Individualscoreapp.py  # individual dashboard
 ```
 
 Data-path override for Full App: `STOCK_HUB_ROOT` env var. LLM defaults per step live in `individual_pipeline.py` (`gemini-flash`/`gemini-pro` mix) — don't change defaults silently.
-
-## Project Skills
-
-- `/prompt-sync` — audit or apply prompt/threshold changes across every copy in the Law #1 map. Run `audit` mode before claiming any sync-sensitive change done.
-- `/rerun-stock <company|url>` — safe cache-invalidating rerun of one company via the Full App API, with before/after score comparison. The standard way to verify prompt changes.
-- `/data-doctor` — full health audit of `Individual_Stocks/`, `Sector/`, `scores.json`, `Sector_Combined.csv`: extraction failures, missing companions, un-grounded concalls, stale combined rows.
-- `/analyze-stock <companies>` — parallel Claude research agents produce standalone HTML reports in `ClaudeAnalysis/` (no pipeline involvement).

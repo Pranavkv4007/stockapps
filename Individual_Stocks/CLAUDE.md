@@ -19,10 +19,6 @@ The visualization apps extract scores from these files using regex:
 - **Overall score** from `{Company}.txt`: looks for "Overall Score: X/100", JSON "score": X, table rows
 - **Credibility score** from `{Company}_concall_score.txt`: looks for "Credibility Score: X/100", table formats
 
-## Current Companies (as of last run)
-
-Anand Rathi Wealth Ltd, Carraro India Ltd, Cigniti Technologies Ltd, Enviro Infra Engineers Ltd, Icodex Publishing Solutions Ltd, Interarch Building Solutions Ltd, Kaynes Technology India Ltd, Kovai Medical Center & Hospital Ltd, Newgen Software Technologies Ltd, Sakar Healthcare Ltd
-
 ## Important
 
 - File names use the company's full name as shown on Screener.in (including "Ltd")
