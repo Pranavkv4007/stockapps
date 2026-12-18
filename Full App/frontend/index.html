@@ -506,7 +506,7 @@
                                 </table>
                                 <p x-show="!indStockRows.length" class="text-sm faint text-center py-8">No companies match.</p>
                             </div>
-                            <p class="text-xs faint">Click a row to open its report. Signals: Strong Buy = both ≥ 75 · Moderate Buy = both ≥ 60 · Avoid = both &lt; 50 · Guidance-Led Buy = Financial &lt; 75, Concall ≥ 75, forward-guided CAGR ≥ 30%.</p>
+                            <p class="text-xs faint"><span x-text="holdingsMode ? 'Click a row to open its valuation (Bear / Neutral / Bull) — the other report tabs are one click away.' : 'Click a row to open its report.'"></span> Signals: Strong Buy = both ≥ 75 · Moderate Buy = both ≥ 60 · Avoid = both &lt; 50 · Guidance-Led Buy = Financial &lt; 75, Concall ≥ 75, forward-guided CAGR ≥ 30%.</p>
                         </div>
 
                         <!-- Overview -->
@@ -943,9 +943,9 @@
 
                 <div class="flex flex-wrap items-end justify-between gap-2" style="border-bottom: 1px solid var(--line)">
                     <div class="tabs" style="border: 0" role="tablist" aria-label="Report sections">
-                        <template x-for="t in [['fin', 'Financial analysis', 'financial'], ['wtt', 'Walk the Talk', 'walkthetalk'], ['cc', 'Concall score', 'concall_score']]" :key="t[0]">
-                            <button role="tab" class="tab" :class="rp_tab === t[0] && 'on'" :aria-selected="rp_tab === t[0]" @click="rp_tab = t[0]">
-                                <span x-text="t[1]"></span><span x-show="rp_data && !rp_data[t[2]]" class="faint font-normal"> · missing</span>
+                        <template x-for="t in [['fin', 'Financial analysis', 'financial'], ['wtt', 'Walk the Talk', 'walkthetalk'], ['cc', 'Concall score', 'concall_score'], ['val', 'Valuation', '']]" :key="t[0]">
+                            <button role="tab" class="tab" :class="rp_tab === t[0] && 'on'" :aria-selected="rp_tab === t[0]" @click="rp_tab = t[0]; t[0] === 'val' && loadValuation()">
+                                <span x-text="t[1]"></span><span x-show="t[2] && rp_data && !rp_data[t[2]]" class="faint font-normal"> · missing</span>
                             </button>
                         </template>
                     </div>
@@ -957,11 +957,109 @@
                 </div>
 
                 <article class="card px-5 md:px-12 py-8">
-                    <div class="max-w-[880px] mx-auto">
+                    <div class="max-w-[880px] mx-auto" x-show="rp_tab !== 'val'">
                         <template x-if="rp_loading"><div class="flex flex-col gap-3"><div class="skeleton h-5 w-1/3 rounded"></div><div class="skeleton h-4 rounded"></div><div class="skeleton h-4 rounded"></div><div class="skeleton h-40 rounded-xl"></div></div></template>
                         <template x-if="!rp_loading && rp_error"><p class="text-sm muted" x-text="rp_error"></p></template>
-                        <template x-if="!rp_loading && rp_data">
+                        <template x-if="!rp_loading && rp_data && rp_tab !== 'val'">
                             <div class="md" x-html="renderReport(rp_data[{ fin: 'financial', wtt: 'walkthetalk', cc: 'concall_score' }[rp_tab]])"></div>
+                        </template>
+                    </div>
+
+                    <!-- Valuation tab: Valuations/{Company}.json via /api/valuation (company_json_service.py) -->
+                    <div class="max-w-[880px] mx-auto flex flex-col gap-5" x-show="rp_tab === 'val'">
+                        <template x-if="vl_loading"><div class="flex flex-col gap-3"><div class="skeleton h-5 w-1/3 rounded"></div><div class="skeleton h-40 rounded-xl"></div></div></template>
+                        <p x-show="vl_error" class="text-sm text-red-700 dark:text-red-300" x-text="vl_error"></p>
+
+                        <!-- No valuation yet -->
+                        <template x-if="!vl_loading && vl && !vl.record">
+                            <div class="flex flex-col items-start gap-3 py-6">
+                                <div class="text-[15px] font-semibold">No valuation yet for <span x-text="rp_company"></span></div>
+                                <template x-if="vl.missing_inputs.length">
+                                    <p class="text-sm muted">The valuation is built from the company's reports, and these are missing: <strong x-text="vl.missing_inputs.join(', ')"></strong>. Run the individual pipeline for it first (Holdings → Run).</p>
+                                </template>
+                                <template x-if="!vl.missing_inputs.length">
+                                    <div class="flex flex-col items-start gap-3">
+                                        <p class="text-sm muted">Builds a 12–15 month Bear / Neutral / Bull valuation from the financial analysis and concall score reports. One Gemini 3.1 Pro call, usually 1–3 minutes.</p>
+                                        <button class="btn btn-dark" @click="runValuation()" :disabled="!!vl_running" x-text="vl_running === rp_company ? 'Running… (1–3 min)' : 'Run valuation'"></button>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+
+                        <!-- Stored valuation -->
+                        <template x-if="!vl_loading && vr">
+                            <div class="flex flex-col gap-5">
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                    <div>
+                                        <div class="text-[15px] font-semibold" x-text="(vr.company || rp_company) + ' (' + (vr.ticker || '—') + ')'"></div>
+                                        <div class="text-xs faint mt-1" x-text="'Price as of ' + (vr.price_basis?.as_of || '—') + ' · ' + vlMeta"></div>
+                                        <button x-show="vlShownIdx !== vl.runs.length - 1" class="text-xs link mt-1" @click="vl_idx = -1">Viewing an older run · show latest</button>
+                                    </div>
+                                    <button class="btn btn-sm" @click="runValuation()" :disabled="!!vl_running || vl.missing_inputs.length" x-text="vl_running === rp_company ? 'Running… (1–3 min)' : 'Rerun valuation'"></button>
+                                </div>
+
+                                <div>
+                                    <div class="eyebrow mb-2">Scenarios · 12–15 months, valued on next year's earnings</div>
+                                    <div class="card scroll"><table class="tbl">
+                                        <thead><tr><th></th><template x-for="s in vlScen" :key="s.name"><th class="num" x-text="s.name"></th></template></tr></thead>
+                                        <tbody><template x-for="row in vlScenRows" :key="row.label"><tr>
+                                            <td class="muted" :class="row.bold && 'font-semibold'" x-text="row.label"></td>
+                                            <template x-for="(c, i) in row.cells" :key="i"><td class="num tabular-nums" :class="[row.bold && 'font-semibold', c.cls, row.label === 'Key triggers' && 'text-xs text-left'].filter(Boolean).join(' ')" x-text="c.text"></td></template>
+                                        </tr></template></tbody>
+                                    </table></div>
+                                </div>
+
+                                <div class="grid gap-5 md:grid-cols-2">
+                                    <div>
+                                        <div class="eyebrow mb-2">Price basis and baseline</div>
+                                        <div class="card"><table class="tbl"><tbody><template x-for="r in vlBaseRows" :key="r[0]"><tr><td class="muted" x-text="r[0]"></td><td class="num tabular-nums" x-text="r[1]"></td></tr></template></tbody></table></div>
+                                    </div>
+                                    <div class="flex flex-col gap-5">
+                                        <div>
+                                            <div class="eyebrow mb-2">Break-even and asymmetry</div>
+                                            <div class="card"><table class="tbl"><tbody><template x-for="r in vlRiskRows" :key="r[0]"><tr><td class="muted" x-text="r[0]"></td><td class="num tabular-nums" x-text="r[1]"></td></tr></template></tbody></table></div>
+                                        </div>
+                                        <div>
+                                            <div class="eyebrow mb-2">Sources not in the reports</div>
+                                            <div class="card"><table class="tbl"><tbody><template x-for="(s, i) in vr.sources || []" :key="i"><tr><td x-text="s.figure"></td><td class="text-xs faint" x-text="s.source + (s.date && s.date !== 'n/a' ? ', ' + s.date : '')"></td></tr></template></tbody></table></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div class="eyebrow mb-2">Monitoring checklist</div>
+                                    <div class="card"><table class="tbl">
+                                        <thead><tr><th style="width: 30%">Metric</th><th>What to watch</th></tr></thead>
+                                        <tbody><template x-for="(m, i) in vr.monitoring_checklist || []" :key="i"><tr><td class="font-medium" x-text="m.metric"></td><td class="text-[13px]" x-text="m.what_to_watch"></td></tr></template></tbody>
+                                    </table></div>
+                                </div>
+
+                                <div x-show="vlHistory.length > 1">
+                                    <div class="eyebrow mb-2" x-text="'Run history · ' + vlHistory.length + ' runs (click one to view it)'"></div>
+                                    <div class="card scroll"><table class="tbl">
+                                        <thead><tr><th>Run</th><th>Price as of</th><th class="num">Price</th><th class="num">Bear</th><th class="num">Neutral</th><th class="num">Bull</th><th class="num">Weighted</th></tr></thead>
+                                        <tbody><template x-for="h in vlHistory" :key="h.i">
+                                            <tr class="click" @click="vl_idx = h.i" :style="h.i === vlShownIdx ? 'background: var(--hover)' : ''">
+                                                <td class="text-xs tabular-nums whitespace-nowrap"><span x-text="h.when"></span><span x-show="h.i === vl.runs.length - 1" class="faint"> · latest</span><span x-show="h.source === 'imported'" class="faint"> · imported</span></td>
+                                                <td class="text-xs" x-text="h.asOf"></td>
+                                                <td class="num tabular-nums" x-text="fmtRs(h.price)"></td>
+                                                <td class="num tabular-nums" x-text="fmtRs(h.bear)"></td>
+                                                <td class="num tabular-nums" x-text="fmtRs(h.neutral)"></td>
+                                                <td class="num tabular-nums" x-text="fmtRs(h.bull)"></td>
+                                                <td class="num tabular-nums font-semibold" x-text="fmtRs(h.weighted)"></td>
+                                            </tr>
+                                        </template></tbody>
+                                    </table></div>
+                                </div>
+
+                                <details class="rounded-xl px-4 py-3" style="border: 1px solid var(--line)">
+                                    <summary class="cursor-pointer text-sm font-medium">Show working (calculations and reasons)</summary>
+                                    <template x-for="w in vlWorking" :key="w[0]">
+                                        <div class="mt-3"><div class="eyebrow" x-text="w[0]"></div><p class="text-[13px] whitespace-pre-line mt-1" x-text="w[1]"></p></div>
+                                    </template>
+                                </details>
+                                <p x-show="vr.disclaimer" class="text-xs faint" x-text="vr.disclaimer"></p>
+                            </div>
                         </template>
                     </div>
                 </article>
@@ -1650,6 +1748,11 @@ function app() {
         rp_error: '',
         rp_tab: 'fin',
         rp_back: 'individual',
+        vl: null,                   // Valuation tab: GET /api/valuation/{company} response
+        vl_loading: false,
+        vl_error: '',
+        vl_running: '',             // company whose valuation run is in flight
+        vl_idx: -1,                 // which stored run is shown (index into vl.runs; -1 = latest)
         set_prm: 'sp:screener',     // Settings: selected prompt ('sp:<key>' or 'ip:<key>')
         sp_logFilter: 'all',
         ip_logFilter: 'all',
@@ -2146,10 +2249,13 @@ function app() {
         // ── Report viewer ──
         async openReport(company) {
             if (!company) return;
-            if (this.activeModule !== 'report') { this.rp_back = this.activeModule; this.rp_tab = 'fin'; }
+            // From Holdings the viewer opens on the Valuation tab; elsewhere on the financial report
+            if (this.activeModule !== 'report') { this.rp_back = this.activeModule; this.rp_tab = this.activeModule === 'holdings' ? 'val' : 'fin'; }
             this.activeModule = 'report';
             this.rp_company = company;
             this.rp_loading = true; this.rp_error = ''; this.rp_data = null;
+            this.vl = null; this.vl_error = ''; this.vl_idx = -1;
+            if (this.rp_tab === 'val') this.loadValuation();
             window.scrollTo(0, 0);
             const res = await this.fetchJSON(`/api/individual/report/${encodeURIComponent(company)}`);
             if (this.rp_company !== company) return;  // a newer request superseded this one
@@ -2158,6 +2264,106 @@ function app() {
             else if (!res || res.detail) this.rp_error = (res && res.detail) || 'Could not load this report.';
             else this.rp_data = res;
             this.rp_loading = false;
+        },
+        // ── Valuation tab (Bear / Neutral / Bull, Valuations/{Company}.json) ──
+        async loadValuation() {
+            const company = this.rp_company;
+            if (!company || (this.vl && this.vl.company === company)) return;
+            this.vl_loading = true; this.vl_error = '';
+            const res = await this.fetchJSON(`/api/valuation/${encodeURIComponent(company)}`);
+            if (this.rp_company !== company) return;
+            if (res && res.detail === 'Not Found') this.vl_error = 'The running backend has no valuation endpoint. Restart the Full App server and reopen this page.';
+            else if (!res || res.detail) this.vl_error = (res && res.detail) || 'Could not load the valuation.';
+            else this.vl = res;
+            this.vl_loading = false;
+        },
+        async runValuation() {
+            const company = this.rp_company;
+            const again = this.vl?.record ? '\n\nThis replaces the current valuation.' : '';
+            if (!confirm(`Run the Bear / Neutral / Bull valuation for ${company}?\n\nOne Gemini 3.1 Pro call over its financial and concall-score reports (usually 1–3 minutes).${again}`)) return;
+            this.vl_running = company; this.vl_error = '';
+            try {
+                const r = await fetch(`/api/valuation/${encodeURIComponent(company)}/run`, { method: 'POST' });
+                const res = await r.json();
+                if (!r.ok) throw new Error(res.detail || r.statusText);
+                if (this.rp_company === company) { this.vl = res; this.vl_idx = -1; }
+            } catch (e) { if (this.rp_company === company) this.vl_error = 'Valuation failed: ' + e.message; }
+            finally { this.vl_running = ''; }
+        },
+        get vlRec() { const runs = this.vl?.runs || []; return runs[this.vl_idx] || runs[runs.length - 1] || null; },
+        get vr() { return this.vlRec?.result || null; },
+        // One row per stored run, newest first: date, price basis and each scenario's implied price
+        get vlHistory() {
+            return (this.vl?.runs || []).map((r, i) => {
+                const v = r.result || {}, sc = (n) => (v.scenarios || []).find(x => x.name === n) || {};
+                return { i, when: (r.generated_at || '').replace('T', ' ').slice(0, 16), asOf: v.price_basis?.as_of || r.analysis_date || '—',
+                         price: v.price_basis?.share_price, bear: sc('Bear').implied_share_price, neutral: sc('Neutral').implied_share_price,
+                         bull: sc('Bull').implied_share_price, weighted: v.asymmetry?.probability_weighted_price, source: r.source };
+            }).reverse();
+        },
+        get vlShownIdx() { const n = (this.vl?.runs || []).length; return this.vl_idx >= 0 && this.vl_idx < n ? this.vl_idx : n - 1; },
+        fmtNum(v, d = 1) { return v == null || v === '' || isNaN(v) ? '—' : Number(v).toLocaleString('en-IN', { maximumFractionDigits: d }); },
+        fmtCr(v) { return v == null || isNaN(v) ? '—' : '₹' + this.fmtNum(v, 0) + ' Cr'; },
+        fmtRs(v) { return v == null || isNaN(v) ? '—' : '₹' + this.fmtNum(v, 0); },
+        fmtPctS(v) { return v == null || isNaN(v) ? '—' : (v > 0 ? '+' : '') + this.fmtNum(v, 1) + '%'; },
+        fmtX(v) { return v == null || isNaN(v) ? '—' : this.fmtNum(v, 1) + 'x'; },
+        upClass(v) { return v == null ? '' : v < 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'; },
+        get vlScen() {
+            const order = ['Bear', 'Neutral', 'Bull'], s = this.vr?.scenarios || [];
+            return order.map(n => s.find(x => x.name === n) || { name: n });
+        },
+        get vlBaseRows() {
+            const p = this.vr?.price_basis || {}, b = this.vr?.baseline || {};
+            return [
+                ['Share price', this.fmtRs(p.share_price)], ['Market cap', this.fmtCr(p.market_cap_cr)],
+                ['Diluted shares', this.fmtNum(p.diluted_shares_cr, 2) + ' Cr'],
+                ['Current-year revenue', this.fmtCr(b.current_year_revenue_cr)], ['Current-year PAT margin', this.fmtNum(b.current_year_pat_margin_pct) + '%'],
+                ['Current-year PAT', this.fmtCr(b.current_year_pat_cr)], ['TTM PAT', this.fmtCr(b.ttm_pat_cr)],
+                ['P/E (TTM) / P/E (current year)', this.fmtX(b.pe_ttm) + ' / ' + this.fmtX(b.pe_current_year)],
+                ['Recent quarters vs guidance', b.recent_quarters_vs_guidance || '—'],
+                ['One-off adjustments', (b.one_off_adjustments || []).join('; ') || 'None'],
+            ];
+        },
+        get vlScenRows() {
+            const w = this.vr?.asymmetry?.probability_weights || {};
+            const f = [
+                ['Revenue growth', s => this.fmtPctS(s.revenue_growth_pct)], ['PAT margin', s => this.fmtNum(s.pat_margin_pct) + '%'],
+                ['Next-year PAT', s => this.fmtCr(s.next_year_pat_cr)], ['PAT change', s => this.fmtPctS(s.pat_change_pct)],
+                ['Exit P/E', s => this.fmtX(s.exit_pe)], ['Implied market cap', s => this.fmtCr(s.implied_market_cap_cr)],
+                ['Implied share price', s => this.fmtRs(s.implied_share_price), true], ['Upside', s => this.fmtPctS(s.upside_pct), true, s => this.upClass(s.upside_pct)],
+                ['Probability weight', s => this.fmtNum(w[s.name.toLowerCase()], 2)],
+                ['Key triggers', s => (s.triggers || []).join('; ') || '—'],
+            ];
+            return f.map(([label, fn, bold, cls]) => ({ label, bold, cells: this.vlScen.map(s => ({ text: fn(s), cls: cls ? cls(s) : '' })) }));
+        },
+        get vlRiskRows() {
+            const be = this.vr?.break_even || {}, a = this.vr?.asymmetry || {}, sc = this.vlScen;
+            const px = this.vr?.price_basis?.share_price, wp = a.probability_weighted_price;
+            return [
+                [`PAT needed at Neutral P/E (${this.fmtX(sc[1].exit_pe)})`, this.fmtCr(be.pat_needed_at_neutral_pe_cr) + ' (' + this.fmtPctS(be.growth_needed_at_neutral_pe_pct) + ' growth)'],
+                [`PAT needed at Bear P/E (${this.fmtX(sc[0].exit_pe)})`, this.fmtCr(be.pat_needed_at_bear_pe_cr) + ' (' + this.fmtPctS(be.growth_needed_at_bear_pe_pct) + ' growth)'],
+                ['Reward-to-risk (Bull upside ÷ |Bear downside|)', this.fmtNum(a.reward_to_risk, 2)],
+                ['Scenarios losing money', (a.scenarios_losing_money ?? '—') + ' of 3'],
+                ['Probability-weighted price', this.fmtRs(wp) + (px && wp != null ? ' (' + this.fmtPctS((wp / px - 1) * 100) + ')' : '')],
+            ];
+        },
+        get vlWorking() {
+            const v = this.vr || {}, out = [];
+            if (v.price_basis?.calc) out.push(['Price basis', v.price_basis.calc]);
+            if (v.baseline?.calc) out.push(['Baseline', v.baseline.calc]);
+            for (const s of this.vlScen) {
+                const r = s.reasons || {};
+                if (s.calc || r.revenue_growth) out.push([s.name, [s.calc, r.revenue_growth && 'Revenue growth: ' + r.revenue_growth, r.pat_margin && 'PAT margin: ' + r.pat_margin, r.exit_pe && 'Exit P/E: ' + r.exit_pe].filter(Boolean).join('\n')]);
+            }
+            if (v.break_even?.calc) out.push(['Break-even', v.break_even.calc]);
+            if (v.asymmetry) out.push(['Asymmetry', [v.asymmetry.calc, v.asymmetry.weights_reason && 'Weights: ' + v.asymmetry.weights_reason].filter(Boolean).join('\n')]);
+            return out;
+        },
+        get vlMeta() {
+            const r = this.vlRec; if (!r) return '';
+            const when = (r.generated_at || '').slice(0, 10);
+            const u = r.usage?.est_cost_usd != null ? ' · ~$' + r.usage.est_cost_usd.toFixed(3) : '';
+            return [r.model, when && 'generated ' + when, r.source === 'imported' && 'imported from an earlier CLI run'].filter(Boolean).join(' · ') + u;
         },
         get rpRow() { return this.indAllRaw.find(r => r.Company === this.rp_company) || null; },
         get rpTiles() {

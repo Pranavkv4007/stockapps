@@ -308,30 +308,44 @@ def remove_sector_financial_txt(company: str) -> tuple[list[str], list[str]]:
     return deleted, errors
 
 
-def _step1_text_url(company: str) -> str | None:
-    """Screener URL rebuilt from the ticker in the company's Step-1 text (Sector/*/{company}.txt).
-
-    The scraped page carries `NSE: <symbol>` / `BSE: <code>` (value on the same or next line)
-    and, when the analysis used consolidated numbers, "Consolidated Figures".
-    """
+def _step1_text(company: str) -> str | None:
+    """The company's Step-1 text (Sector/*/{company}.txt), first sector folder that has it."""
     if not os.path.isdir(SECTOR_DIR):
         return None
     for sector_name in sorted(os.listdir(SECTOR_DIR)):
         path = os.path.join(SECTOR_DIR, sector_name, f"{company}.txt")
-        if not os.path.isfile(path):
-            continue
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
-        codes = {}
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                return fh.read()
+    return None
+
+
+def step1_ticker_codes(company: str) -> dict:
+    """{"NSE": symbol, "BSE": code} (either may be absent) from the Step-1 text.
+
+    The scraped page carries `NSE: <symbol>` / `BSE: <code>` (value on the same or next line).
+    """
+    text = _step1_text(company)
+    codes = {}
+    if text:
         for ex in ("NSE", "BSE"):
             m = re.search(rf"\b{ex}:[ \t]*\n?[ \t]*([A-Z0-9&-]+)\b", text)
             if m:
                 codes[ex] = m.group(1)
-        code = codes.get("NSE") or codes.get("BSE")
-        if code:
-            suffix = "consolidated/" if "Consolidated Figures" in text else ""
-            return f"https://www.screener.in/company/{code}/{suffix}"
-    return None
+    return codes
+
+
+def _step1_text_url(company: str) -> str | None:
+    """Screener URL rebuilt from the ticker in the company's Step-1 text (Sector/*/{company}.txt).
+
+    Uses consolidated/ when the analysis used consolidated numbers ("Consolidated Figures").
+    """
+    codes = step1_ticker_codes(company)
+    code = codes.get("NSE") or codes.get("BSE")
+    if not code:
+        return None
+    suffix = "consolidated/" if "Consolidated Figures" in (_step1_text(company) or "") else ""
+    return f"https://www.screener.in/company/{code}/{suffix}"
 
 
 def resolve_company_urls(companies: list[str]) -> dict:

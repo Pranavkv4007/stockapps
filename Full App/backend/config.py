@@ -24,6 +24,8 @@ SCORE_HISTORY_DB = os.path.join(HUB_ROOT, "score_history.db")
 COMBINED_CSV = os.path.join(SECTOR_DIR, "Sector_Combined.csv")
 # Append-only {Sector folder: [companies]} map built from Sector/ (see sector_map_service.py)
 SECTOR_MAP_JSON = os.path.join(HUB_ROOT, "sector_map.json")
+# Bear/Neutral/Bull valuation JSON per company, {Company}.json (company_json_service.py)
+VALUATIONS_DIR = os.path.join(HUB_ROOT, "Valuations")
 
 # Score tier thresholds and colors
 TIER_THRESHOLDS = [
