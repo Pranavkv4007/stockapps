@@ -368,10 +368,7 @@
                         <!-- Holdings manager (Holdings view only; everything below is the Individual stocks page filtered to holdings) -->
                         <div x-show="activeModule === 'holdings'" x-cloak class="card p-4 flex flex-col gap-3">
                             <div class="flex flex-wrap items-center justify-between gap-3">
-                                <div>
-                                    <div class="h2">My holdings</div>
-                                    <div class="text-xs faint">Shared with the MyHoldings app (MyHoldings/holdings.json). Cards, tabs and filters below cover only these companies.</div>
-                                </div>
+                                <div class="h2">My holdings</div>
                                 <div class="relative w-full sm:w-80" @click.away="hl_open = false">
                                     <label for="hlq" class="sr-only">Add a company to holdings</label>
                                     <input id="hlq" type="search" class="inp" placeholder="Add company…" x-model="hl_query" @focus="hl_open = true" @input="hl_open = true"
@@ -387,13 +384,16 @@
                                     <p x-show="hl_open && hl_query.trim() && !hlSuggestions.length" x-cloak class="absolute text-xs faint mt-1">No matching company that you don't already hold.</p>
                                 </div>
                             </div>
-                            <div class="flex flex-wrap gap-1.5" x-show="holdings.length">
-                                <template x-for="h in holdings" :key="h.company_name">
-                                    <span class="chip" style="min-height: 30px; padding-right: 4px">
-                                        <button class="hover:underline" @click="hlAnalysed.has(h.company_name) ? openReport(h.company_name) : null" x-text="h.company_name"></button>
-                                        <span x-show="!hlAnalysed.has(h.company_name)" class="text-xs faint">not analysed</span>
-                                        <button class="w-6 h-6 rounded-full hover:bg-[var(--hover)] faint" @click="removeHolding(h.company_name)" :aria-label="'Remove ' + h.company_name + ' from holdings'" title="Remove from holdings">✕</button>
-                                    </span>
+                            <!-- Analysed holdings live in the Stocks table below (days old + Rerun/Delete there); only holdings with no analysis are listed here -->
+                            <div class="flex flex-col" x-show="hlNotAnalysed.length">
+                                <div class="text-xs faint">Not analysed yet (not in the table below):</div>
+                                <template x-for="h in hlNotAnalysed" :key="h.company_name">
+                                    <div class="flex flex-wrap items-center gap-3 py-2" style="border-top: 1px solid var(--line)">
+                                        <span class="font-medium text-sm flex-1 min-w-[10rem]" x-text="h.company_name"></span>
+                                        <button class="btn btn-sm" @click="rerunHolding(h)" :disabled="hl_rerunning === h.company_name"
+                                                x-text="hl_rerunning === h.company_name ? 'Starting…' : 'Run'"></button>
+                                        <button class="btn btn-sm btn-danger" @click="confirm('Remove ' + h.company_name + ' from holdings?') && removeHolding(h.company_name)">Delete</button>
+                                    </div>
                                 </template>
                             </div>
                             <p x-show="!holdings.length" class="text-sm faint">No holdings yet. Search above, or open any company's report and click “Add to holdings”.</p>
@@ -480,7 +480,8 @@
                                         <th style="width: 17%"><button @click="indSortBy('Combined Score')" x-text="'Combined' + sortArrow('Combined Score')"></button></th>
                                         <th>Signal</th>
                                         <th class="num"><button @click="indSortBy('Forward Guided CAGR')" x-text="'Fwd CAGR' + sortArrow('Forward Guided CAGR')"></button></th>
-                                        <th class="num"><button @click="indSortBy('Generated')" x-text="'Updated' + sortArrow('Generated')"></button></th>
+                                        <th class="num"><button @click="indSortBy('Generated')" x-text="(holdingsMode ? 'Data age' : 'Updated') + sortArrow('Generated')"></button></th>
+                                        <th x-show="holdingsMode" class="num">Actions</th>
                                     </tr></thead>
                                     <tbody>
                                         <template x-for="r in indStockRows" :key="r.Company">
@@ -491,7 +492,14 @@
                                                 <td><div class="flex items-center gap-2.5"><div class="bar flex-1"><div :style="barStyle(r['Combined Score'])"></div></div><strong class="font-semibold tabular-nums w-9 text-right" x-text="fmtScore(r['Combined Score'])"></strong></div></td>
                                                 <td><span class="sig" :style="'--c:' + getSignalColor(r.Signal)" x-text="r.Signal"></span></td>
                                                 <td class="num muted" x-text="r['Forward Guided CAGR'] === '' || r['Forward Guided CAGR'] == null ? '—' : r['Forward Guided CAGR'] + '%'"></td>
-                                                <td class="num faint text-xs" x-text="r.Generated || '—'"></td>
+                                                <td x-show="!holdingsMode" class="num faint text-xs" x-text="r.Generated || '—'"></td>
+                                                <td x-show="holdingsMode" class="num text-xs tabular-nums whitespace-nowrap" :class="hlAgeDays(r.Company) > 90 ? 'text-amber-700 dark:text-amber-400' : 'faint'"
+                                                    :title="hlOldestDate(r.Company) ? 'Oldest analysis file: ' + hlOldestDate(r.Company) : ''" x-text="hlAgeLabel(r.Company)"></td>
+                                                <td x-show="holdingsMode" class="num whitespace-nowrap" @click.stop>
+                                                    <button class="btn btn-sm" @click="rerunHolding(holdings.find(h => h.company_name === r.Company) || { company_name: r.Company })"
+                                                            :disabled="hl_rerunning === r.Company" x-text="hl_rerunning === r.Company ? 'Starting…' : 'Rerun'"></button>
+                                                    <button class="btn btn-sm btn-danger" @click="confirm('Remove ' + r.Company + ' from holdings?') && removeHolding(r.Company)">Delete</button>
+                                                </td>
                                             </tr>
                                         </template>
                                     </tbody>
@@ -1660,6 +1668,8 @@ function app() {
         hl_query: '',
         hl_open: false,
         hl_msg: '',
+        hl_rerunning: '',           // company whose Holdings-card rerun is being started
+        hlOldestDates: {},          // Company -> yyyy-mm-dd (OLDEST of its Individual_Stocks files), for the data-age label
         indSectorList: [],
         indSelectedSectors: [],
         indSectorSelectAll: true,
@@ -1801,10 +1811,12 @@ function app() {
                 this.fetchJSON('/api/sector/files'),
             ]);
             const newest = (...ds) => ds.filter(Boolean).sort().pop() || null;
-            const ind = {};
+            const ind = {}, oldest = {};
             for (const [co, f] of Object.entries(indRes?.companies || {})) {
                 ind[co] = newest(f.main_date, f.concall_date, f.concall_score_date);
+                oldest[co] = [f.main_date, f.concall_date, f.concall_score_date].filter(Boolean).sort()[0] || null;
             }
+            this.hlOldestDates = oldest;
             const sec = {}, csv = {};
             for (const [sector, info] of Object.entries(secRes?.sectors || {})) {
                 csv[sector] = info.csv_date || null;
@@ -1838,6 +1850,7 @@ function app() {
         get indMissing() { return this.hlFilter(this.gdIndFilter(this.indMissingRaw)); },
         get indSectorListShown() { return this.holdingsMode ? this.indSectorList.filter(s => this.indSectorCounts[s]) : this.indSectorList; },
         get hlAnalysed() { return new Set(this.indAllRaw.map(r => r.Company)); },
+        get hlNotAnalysed() { const a = this.hlAnalysed; return this.holdings.filter(h => !a.has(h.company_name)); },
         get hlSuggestions() {
             const q = this.hl_query.trim().toLowerCase();
             if (!q) return [];
@@ -1874,6 +1887,46 @@ function app() {
             } catch (e) { this.hl_msg = 'Could not remove ' + company + ': ' + e.message; }
         },
         toggleHolding(c) { return this.isHolding(c) ? this.removeHolding(c) : this.addHolding(c); },
+        // Data age = days since the OLDEST of the company's three analysis files (they can differ after partial reruns)
+        hlOldestDate(c) { return this.hlOldestDates[c] || null; },
+        hlAgeDays(c) {
+            const d = this.hlOldestDate(c);
+            if (!d) return null;
+            const [y, m, day] = d.split('-').map(Number), now = new Date();
+            return Math.max(0, Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, day)) / 86400000));
+        },
+        hlAgeLabel(c) {
+            const n = this.hlAgeDays(c);
+            if (n === null) return 'not analysed';
+            return n === 0 ? 'updated today' : n + (n === 1 ? ' day old' : ' days old');
+        },
+        // Rerun one holding through the batch endpoint (same path as Files → Rerun): URL from holdings.json,
+        // else the server's resolver, else ask the user
+        async rerunHolding(h) {
+            const company = h.company_name;
+            this.hl_msg = '';
+            this.hl_rerunning = company;
+            try {
+                let url = (h.url || '').trim();
+                if (!url) {
+                    const res = await this.fetchJSON('/api/individual/urls?company=' + encodeURIComponent(company));
+                    url = res?.urls?.[company]?.url || '';
+                }
+                if (!url) url = (prompt('No screener URL is known for ' + company + '. Enter it to rerun:', 'https://www.screener.in/company/') || '').trim();
+                if (!/^https?:\/\/(www\.)?screener\.in\/company\/.+/.test(url)) { if (url) this.hl_msg = 'Not a screener.in company URL: ' + url; return; }
+                if (!confirm(`Rerun the full pipeline for ${company}?\n${url}\n\nThis costs LLM API calls and replaces its current files.`)) return;
+                const r = await fetch('/api/pipeline/individual/batch', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ items: [{ company, url }], models: this.ip_models, custom_prompts: this.ip_prompts }),
+                });
+                const res = await r.json();
+                if (!res.batch_id) throw new Error(res.error || res.detail || r.statusText);
+                this.fm_batchFollowed = null;
+                await this.pollBatch(res.batch_id);
+                this.go('individualPipeline');
+            } catch (e) { this.hl_msg = 'Could not rerun ' + company + ': ' + e.message; }
+            finally { this.hl_rerunning = ''; }
+        },
         get indTierSummary() {
             if (!this.gdActive && !this.holdingsMode) return this.indTierSummaryRaw;
             // Tier is already assigned server-side per row; just count the in-range rows
@@ -2075,7 +2128,9 @@ function app() {
             return this.indSectorRows
                 .filter(r => (!this.indSignal || r.Signal === this.indSignal) && (!q || r.Company.toLowerCase().includes(q) || String(r.Sector).toLowerCase().includes(q)))
                 .slice().sort((a, b) => {
-                    const x = a[k], y = b[k];
+                    // Holdings "Data age" column sorts by the oldest-file date it displays
+                    const age = k === 'Generated' && this.holdingsMode;
+                    const x = age ? this.hlOldestDate(a.Company) : a[k], y = age ? this.hlOldestDate(b.Company) : b[k];
                     if (this.isBlank(x) && this.isBlank(y)) return 0;
                     if (this.isBlank(x)) return 1;
                     if (this.isBlank(y)) return -1;
