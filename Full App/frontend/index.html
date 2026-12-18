@@ -121,7 +121,7 @@
         <div class="px-2.5 text-xs faint leading-relaxed">
             <div>Data as of <strong class="font-semibold" style="color: var(--ink)" x-text="gdFmt(gdBounds.max) || '—'"></strong></div>
             <div>Tiers 80/60/40 · Signals 75/60/50</div>
-            <div class="mt-1">Keys 1–7 switch views</div>
+            <div class="mt-1">Keys 1–8 switch views</div>
         </div>
     </aside>
 
@@ -137,7 +137,7 @@
                 </div>
                 <div class="flex items-center gap-2 flex-wrap">
                     <!-- Global date filter -->
-                    <div class="relative" x-show="['dashboard', 'sector', 'individual'].includes(activeModule)" @click.away="gdOpen = false">
+                    <div class="relative" x-show="['dashboard', 'sector', 'individual', 'holdings'].includes(activeModule)" @click.away="gdOpen = false">
                         <button @click="gdToggle()" class="btn" :class="gdActive && 'btn-dark'" :aria-expanded="gdOpen" title="Filter by analysis date">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
                             <span x-text="gdLabel"></span>
@@ -213,7 +213,7 @@
         <div class="max-w-[1240px] mx-auto px-4 md:px-8 py-6 flex flex-col gap-5">
 
             <!-- Active date filter strip -->
-            <div x-show="gdActive && ['dashboard', 'sector', 'individual'].includes(activeModule)" x-cloak class="flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2 text-[13px]" style="background: var(--info); color: var(--infoInk)">
+            <div x-show="gdActive && ['dashboard', 'sector', 'individual', 'holdings'].includes(activeModule)" x-cloak class="flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2 text-[13px]" style="background: var(--info); color: var(--infoInk)">
                 <span x-text="'Showing ' + indAllData.length + ' of ' + indAllRaw.length + ' stocks · ' + sectorListInRange.length + ' of ' + sectorList.length + ' sectors · ' + gdLabel"></span>
                 <button class="font-semibold min-h-[32px]" @click="gdClear()">Clear date filter</button>
             </div>
@@ -222,7 +222,11 @@
             <div x-show="crossRefModal" x-cloak class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" @click.self="crossRefModal = false" @keydown.escape.window="crossRefModal = false">
                 <div class="card max-w-md w-full p-6" role="dialog" aria-modal="true">
                     <div class="flex justify-between items-start gap-4 mb-4">
-                        <h3 class="text-lg font-semibold" x-text="crossRefData?.company || ''"></h3>
+                        <div>
+                            <h3 class="text-lg font-semibold" x-text="crossRefData?.company || ''"></h3>
+                            <button x-show="crossRefData?.company" class="btn btn-sm mt-2" :class="!isHolding(crossRefData?.company) && 'btn-dark'" @click="toggleHolding(crossRefData.company)"
+                                    x-text="isHolding(crossRefData?.company) ? '✓ In holdings · Remove' : '+ Add to holdings'"></button>
+                        </div>
                         <button @click="crossRefModal = false" class="btn btn-sm" aria-label="Close">✕</button>
                     </div>
                     <template x-if="crossRefData?.sector_data">
@@ -348,7 +352,7 @@
             </section>
 
             <!-- ==================== INDIVIDUAL STOCKS ==================== -->
-            <section x-show="activeModule === 'individual'" x-cloak class="flex flex-col gap-4">
+            <section x-show="['individual', 'holdings'].includes(activeModule)" x-cloak class="flex flex-col gap-4">
                 <template x-if="errors.individual">
                     <div class="card px-4 py-3 text-sm" style="border-color: #E3C3BF">
                         <p class="text-red-700 dark:text-red-300" x-text="errors.individual"></p>
@@ -361,6 +365,40 @@
 
                 <template x-if="!loading.individual && !errors.individual">
                     <div class="flex flex-col gap-4">
+                        <!-- Holdings manager (Holdings view only; everything below is the Individual stocks page filtered to holdings) -->
+                        <div x-show="activeModule === 'holdings'" x-cloak class="card p-4 flex flex-col gap-3">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <div class="h2">My holdings</div>
+                                    <div class="text-xs faint">Shared with the MyHoldings app (MyHoldings/holdings.json). Cards, tabs and filters below cover only these companies.</div>
+                                </div>
+                                <div class="relative w-full sm:w-80" @click.away="hl_open = false">
+                                    <label for="hlq" class="sr-only">Add a company to holdings</label>
+                                    <input id="hlq" type="search" class="inp" placeholder="Add company…" x-model="hl_query" @focus="hl_open = true" @input="hl_open = true"
+                                           @keydown.enter.prevent="hlSuggestions.length && addHolding(hlSuggestions[0].name)" @keydown.escape="hl_open = false">
+                                    <div x-show="hl_open && hl_query.trim() && hlSuggestions.length" x-cloak class="card absolute right-0 left-0 mt-2 max-h-80 overflow-y-auto z-50 py-1" style="box-shadow: 0 12px 32px rgba(22,24,29,.14)">
+                                        <template x-for="s in hlSuggestions" :key="s.name">
+                                            <button class="w-full text-left px-3 py-2 text-sm flex justify-between gap-2 hover:bg-[var(--hover)]" @click="addHolding(s.name)">
+                                                <span class="font-medium truncate" x-text="s.name"></span>
+                                                <span class="faint text-xs whitespace-nowrap" x-text="s.note"></span>
+                                            </button>
+                                        </template>
+                                    </div>
+                                    <p x-show="hl_open && hl_query.trim() && !hlSuggestions.length" x-cloak class="absolute text-xs faint mt-1">No matching company that you don't already hold.</p>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5" x-show="holdings.length">
+                                <template x-for="h in holdings" :key="h.company_name">
+                                    <span class="chip" style="min-height: 30px; padding-right: 4px">
+                                        <button class="hover:underline" @click="hlAnalysed.has(h.company_name) ? openReport(h.company_name) : null" x-text="h.company_name"></button>
+                                        <span x-show="!hlAnalysed.has(h.company_name)" class="text-xs faint">not analysed</span>
+                                        <button class="w-6 h-6 rounded-full hover:bg-[var(--hover)] faint" @click="removeHolding(h.company_name)" :aria-label="'Remove ' + h.company_name + ' from holdings'" title="Remove from holdings">✕</button>
+                                    </span>
+                                </template>
+                            </div>
+                            <p x-show="!holdings.length" class="text-sm faint">No holdings yet. Search above, or open any company's report and click “Add to holdings”.</p>
+                            <p x-show="hl_msg" class="text-xs muted" x-text="hl_msg"></p>
+                        </div>
                         <!-- Sub-tabs + filters -->
                         <div class="flex flex-wrap items-end justify-between gap-3" style="border-bottom: 1px solid var(--line)">
                             <div class="tabs" style="border: 0" role="tablist">
@@ -384,7 +422,7 @@
                                     <label class="flex items-center gap-2 text-xs muted"><input type="checkbox" x-model="indSectorSelectAll" @change="toggleAllIndSectors()"> Select all</label>
                                 </div>
                                 <div class="max-h-44 overflow-y-auto rounded-lg p-2 text-[13px] flex flex-col gap-1" style="border: 1px solid var(--line)">
-                                    <template x-for="s in indSectorList" :key="s">
+                                    <template x-for="s in indSectorListShown" :key="s">
                                         <label class="flex items-center gap-2"><input type="checkbox" :value="s" x-model="indSelectedSectors"> <span class="truncate" x-text="s"></span><span class="faint text-xs ml-auto" x-text="indSectorCounts[s] || 0"></span></label>
                                     </template>
                                 </div>
@@ -544,7 +582,7 @@
                                 <label class="flex flex-col gap-1.5"><span class="lbl">Sector</span>
                                     <select x-model="indDrillSector" class="inp w-64">
                                         <option value="">All sectors</option>
-                                        <template x-for="s in indSectorList" :key="s"><option :value="s" x-text="s + ' (' + (indSectorCounts[s] || 0) + ')'"></option></template>
+                                        <template x-for="s in indSectorListShown" :key="s"><option :value="s" x-text="s + ' (' + (indSectorCounts[s] || 0) + ')'"></option></template>
                                     </select>
                                 </label>
                                 <template x-for="f in [['Financial Score', 'Financial'], ['Concall Score', 'Concall'], ['Combined Score', 'Combined']]" :key="f[0]">
@@ -877,6 +915,8 @@
                     <div class="min-w-[220px]">
                         <div class="text-[12.5px] faint" x-text="[rpRow?.Sector, rpRow?.Tier ? rpRow.Tier + ' tier' : '', rpRow?.Generated ? 'updated ' + rpRow.Generated : ''].filter(Boolean).join(' · ')"></div>
                         <div class="text-[22px] font-semibold tracking-tight mt-1" x-text="rp_company"></div>
+                        <button class="btn btn-sm mt-2" :class="!isHolding(rp_company) && 'btn-dark'" @click="toggleHolding(rp_company)"
+                                x-text="isHolding(rp_company) ? '✓ In holdings · Remove' : '+ Add to holdings'"></button>
                         <div class="mt-2.5 flex flex-wrap gap-2 items-center">
                             <span x-show="rpRow?.Signal"><span class="sig" :style="'--c:' + getSignalColor(rpRow?.Signal)" x-text="rpRow?.Signal"></span></span>
                             <span x-show="rp_data?.ungrounded" class="sig" style="--c: #B7791F" title="Walk the Talk was written from training data because web search was unavailable. Rerun with search grounding.">Walk the Talk not search-grounded</span>
@@ -1616,6 +1656,10 @@ function app() {
         indTrendRows: [],
         indTrendLoading: false,
         indAllRaw: [],
+        holdings: [],               // Holdings view: [{company_name, url, ...}] from /api/holdings
+        hl_query: '',
+        hl_open: false,
+        hl_msg: '',
         indSectorList: [],
         indSelectedSectors: [],
         indSectorSelectAll: true,
@@ -1782,13 +1826,56 @@ function app() {
         get sectorListInRange() {
             return this.gdActive ? [...new Set(this.sectorAllData.map(r => r.Sector))] : this.sectorList;
         },
-        get indAllData() { return this.gdIndFilter(this.indAllRaw); },
-        get indComparison() { return this.gdIndFilter(this.indComparisonRaw); },
-        get indAligned() { return this.gdIndFilter(this.indAlignedRaw); },
-        get indDivergent() { return this.gdIndFilter(this.indDivergentRaw); },
-        get indMissing() { return this.gdIndFilter(this.indMissingRaw); },
+        // Holdings view = the Individual stocks page with every row source cut to held companies
+        // (also while a report opened from Holdings is shown, so ‹ › step through holdings only)
+        get holdingsMode() { return this.activeModule === 'holdings' || (this.activeModule === 'report' && this.rp_back === 'holdings'); },
+        get holdingNames() { return new Set(this.holdings.map(h => h.company_name)); },
+        hlFilter(rows) { if (!this.holdingsMode) return rows; const s = this.holdingNames; return rows.filter(r => s.has(r.Company)); },
+        get indAllData() { return this.hlFilter(this.gdIndFilter(this.indAllRaw)); },
+        get indComparison() { return this.hlFilter(this.gdIndFilter(this.indComparisonRaw)); },
+        get indAligned() { return this.hlFilter(this.gdIndFilter(this.indAlignedRaw)); },
+        get indDivergent() { return this.hlFilter(this.gdIndFilter(this.indDivergentRaw)); },
+        get indMissing() { return this.hlFilter(this.gdIndFilter(this.indMissingRaw)); },
+        get indSectorListShown() { return this.holdingsMode ? this.indSectorList.filter(s => this.indSectorCounts[s]) : this.indSectorList; },
+        get hlAnalysed() { return new Set(this.indAllRaw.map(r => r.Company)); },
+        get hlSuggestions() {
+            const q = this.hl_query.trim().toLowerCase();
+            if (!q) return [];
+            const held = this.holdingNames, out = new Map();
+            for (const r of this.indAllRaw) out.set(r.Company, 'Combined ' + this.fmtScore(r['Combined Score']));
+            for (const r of this.sectorAllRaw) if (!out.has(r.company)) out.set(r.company, 'Sector screener only');
+            return [...out].filter(([n]) => !held.has(n) && n.toLowerCase().includes(q))
+                .sort((a, b) => a[0].toLowerCase().indexOf(q) - b[0].toLowerCase().indexOf(q) || a[0].localeCompare(b[0]))
+                .slice(0, 12).map(([name, note]) => ({ name, note }));
+        },
+        isHolding(c) { return !!c && this.holdingNames.has(c); },
+        async loadHoldings() {
+            const res = await this.fetchJSON('/api/holdings');
+            if (res?.holdings) this.holdings = res.holdings;
+        },
+        async addHolding(company) {
+            this.hl_msg = '';
+            try {
+                const r = await fetch('/api/holdings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company }) });
+                const res = await r.json();
+                if (!r.ok) throw new Error(res.detail || r.statusText);
+                this.holdings = res.holdings;
+                this.hl_query = ''; this.hl_open = false;
+                if (!this.hlAnalysed.has(company)) this.hl_msg = company + ' added. It has no individual analysis yet, so it is not in the tables below until you run the Individual pipeline for it.';
+            } catch (e) { this.hl_msg = 'Could not add ' + company + ': ' + e.message; }
+        },
+        async removeHolding(company) {
+            this.hl_msg = '';
+            try {
+                const r = await fetch('/api/holdings/' + encodeURIComponent(company), { method: 'DELETE' });
+                const res = await r.json();
+                if (!r.ok) throw new Error(res.detail || r.statusText);
+                this.holdings = res.holdings;
+            } catch (e) { this.hl_msg = 'Could not remove ' + company + ': ' + e.message; }
+        },
+        toggleHolding(c) { return this.isHolding(c) ? this.removeHolding(c) : this.addHolding(c); },
         get indTierSummary() {
-            if (!this.gdActive) return this.indTierSummaryRaw;
+            if (!this.gdActive && !this.holdingsMode) return this.indTierSummaryRaw;
             // Tier is already assigned server-side per row; just count the in-range rows
             const c = { Excellent: 0, Good: 0, Average: 0, Weak: 0 };
             for (const r of this.indSectorRows) if (r.Tier in c) c[r.Tier]++;
@@ -1893,7 +1980,8 @@ function app() {
             return [
                 { name: 'Analyse', items: [
                     { id: 'dashboard', label: 'Overview', count: '' },
-                    { id: 'individual', label: 'Individual stocks', count: this.indAllData.length || '' },
+                    { id: 'individual', label: 'Individual stocks', count: this.gdIndFilter(this.indAllRaw).length || '' },
+                    { id: 'holdings', label: 'Holdings', count: this.holdings.length || '' },
                     { id: 'sector', label: 'Sectors', count: this.sectorListInRange.length || '' },
                 ] },
                 { name: 'Run & manage', items: [
@@ -1905,7 +1993,8 @@ function app() {
             ];
         },
         isNavOn(id) {
-            return this.activeModule === id || (id === 'individual' && this.activeModule === 'report' && this.rp_back !== 'fileManager');
+            if (this.activeModule === 'report') return id === (['fileManager', 'holdings'].includes(this.rp_back) ? this.rp_back : 'individual');
+            return this.activeModule === id;
         },
         go(id) {
             if (id === 'fileManager') { this.loadIndividualFiles(); this.loadSectorFiles(); if (!this.fm_batch) this.resumeBatch(); }
@@ -1915,13 +2004,13 @@ function app() {
         },
         get pageTitle() {
             return {
-                dashboard: 'Overview', individual: 'Individual stocks', sector: 'Sectors', report: this.rp_company || 'Report',
+                dashboard: 'Overview', individual: 'Individual stocks', holdings: 'Holdings', sector: 'Sectors', report: this.rp_company || 'Report',
                 sectorPipeline: 'Sector pipeline', individualPipeline: 'Individual pipeline', settings: 'Settings · System prompts', fileManager: 'Files',
             }[this.activeModule] || '';
         },
         get crumb() {
             return {
-                dashboard: 'Stock Hub', individual: 'Analyse', sector: 'Analyse', report: 'Individual stocks › Report',
+                dashboard: 'Stock Hub', individual: 'Analyse', holdings: 'Analyse', sector: 'Analyse', report: (this.rp_back === 'holdings' ? 'Holdings' : 'Individual stocks') + ' › Report',
                 sectorPipeline: 'Run & manage', individualPipeline: 'Run & manage', settings: 'Run & manage', fileManager: 'Run & manage',
             }[this.activeModule] || '';
         },
@@ -2229,7 +2318,7 @@ function app() {
         async refreshIndividualData() {
             await this.fetchJSON('/api/individual/refresh');
             await Promise.all([this.loadIndividualData(), this.loadDateIndex()]);
-            if (this.activeModule === 'individual' && this.indTab === 'Overview') this.loadIndTrend();
+            if (['individual', 'holdings'].includes(this.activeModule) && this.indTab === 'Overview') this.loadIndTrend();
         },
 
         // ── Score trend (Overview tab) ──
@@ -2240,10 +2329,11 @@ function app() {
         },
 
         async loadIndTrend() {
-            // No pick yet: default to the top-ranked company; the indTrendCompany watcher then loads it
-            if (!this.indTrendCompany) {
+            // No pick yet (or, in Holdings, a pick that isn't held): default to the top-ranked company; the indTrendCompany watcher then loads it
+            if (!this.indTrendCompany || (this.holdingsMode && !this.isHolding(this.indTrendCompany))) {
                 const first = this.indFilteredData[0];
                 if (first) this.indTrendCompany = first.Company;
+                else if (this.indTrendCompany) { this.indTrendCompany = ''; this.indTrendRows = []; this.$nextTick(() => this.renderIndTrend()); }
                 return;
             }
             const company = this.indTrendCompany;
@@ -2834,7 +2924,7 @@ function app() {
         handleKeyboard(e) {
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
             if (e.ctrlKey || e.metaKey || e.altKey) return;
-            const map = { '1': 'dashboard', '2': 'individual', '3': 'sector', '4': 'sectorPipeline', '5': 'individualPipeline', '6': 'settings', '7': 'fileManager' };
+            const map = { '1': 'dashboard', '2': 'individual', '3': 'sector', '4': 'sectorPipeline', '5': 'individualPipeline', '6': 'settings', '7': 'fileManager', '8': 'holdings' };
             if (map[e.key]) this.go(map[e.key]);
         },
 
@@ -2842,7 +2932,7 @@ function app() {
         async init() {
             window.addEventListener('keydown', (e) => this.handleKeyboard(e));
             // Deep links: #individual, #sectorPipeline, #report/<Company> …
-            const views = ['dashboard', 'individual', 'sector', 'sectorPipeline', 'individualPipeline', 'settings', 'fileManager'];
+            const views = ['dashboard', 'individual', 'holdings', 'sector', 'sectorPipeline', 'individualPipeline', 'settings', 'fileManager'];
             const [hv, ...hrest] = decodeURIComponent(location.hash.slice(1)).split('/');
             if (hv === 'report' && hrest.length) this.openReport(hrest.join('/'));
             else if (views.includes(hv)) this.go(hv);
@@ -2855,7 +2945,7 @@ function app() {
                 this.$watch('ip_models', () => dirty('individual'));
             });
             // Score trend: load when the Overview tab becomes visible or the company changes; restyle on theme change
-            const trendVisible = () => this.activeModule === 'individual' && this.indTab === 'Overview';
+            const trendVisible = () => ['individual', 'holdings'].includes(this.activeModule) && this.indTab === 'Overview';
             this.$watch('indTab', () => { if (trendVisible()) this.loadIndTrend(); });
             this.$watch('activeModule', () => { if (trendVisible()) this.loadIndTrend(); });
             this.$watch('indTrendCompany', () => { if (trendVisible()) this.loadIndTrend(); });
@@ -2864,7 +2954,7 @@ function app() {
                 this.indSectorSelectAll = this.indSelectedSectors.length === this.indSectorList.length;
                 this.loadIndTierSummary();
             });
-            await Promise.all([this.loadSectorData(), this.loadIndividualData(), this.loadDateIndex()]);
+            await Promise.all([this.loadSectorData(), this.loadIndividualData(), this.loadDateIndex(), this.loadHoldings()]);
             this.loading.dashboard = false;
             if (trendVisible()) this.loadIndTrend();
             // Load default prompts for pipelines

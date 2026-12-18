@@ -20,7 +20,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from backend.routers import sector, individual, pipeline
+from backend.routers import sector, individual, pipeline, holdings
 from backend.config import SECTOR_DIR, INDIVIDUAL_DIR
 
 app = FastAPI(
@@ -42,6 +42,7 @@ app.add_middleware(
 app.include_router(sector.router)
 app.include_router(individual.router)
 app.include_router(pipeline.router)
+app.include_router(holdings.router)
 
 
 @app.get("/api/health")

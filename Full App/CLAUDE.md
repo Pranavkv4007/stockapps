@@ -26,6 +26,7 @@ python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 - `GET /api/individual/report/{company}` — raw text of the company's three report files (`financial`, `walkthetalk`, `concall_score`) plus `ungrounded` (Walk the Talk carries the synthesis disclaimer); only names already in `Individual_Stocks/` are served. Feeds the frontend report viewer
 - `GET /api/individual/urls?company=` — screener URL per analysed company for reruns: Stock_Sets `progress.json` → sector CSV `url` column → rebuilt from the NSE/BSE ticker in the Step-1 `Sector/*/{Company}.txt` (`source` says which; `null` = user must type it)
 - `GET /api/individual/history?company=` — dated score snapshots from `score_history.db` (all companies if `company` omitted), for score trends. Backfill/print: `python -m backend.services.score_history_service` from `Full App/`
+- `GET|POST /api/holdings`, `DELETE /api/holdings/{company}` — the user's holdings (`routers/holdings.py`), stored in `MyHoldings/holdings.json` in the MyHoldings app's schema so both apps share one list. Matched by `company_name` (= `Individual_Stocks` file stem); POST fills `url` via `resolve_company_urls` and `sector_name` from `sector_map.json`, never scraping
 - `GET /api/individual/sectors` — sectors present among analysed stocks + raw `sector_map.json`; `/scores` rows carry a `Sector` field (`Unmapped` if absent) and `/tier-summary` accepts repeated `?sector=`
 
 ### Pipeline APIs (execute LLM pipelines)
@@ -50,7 +51,9 @@ Single-page HTML app using:
 
 Individual stocks → Overview sub-tab starts with a **Score trend** card: company picker (defaults to the top-ranked filtered company), Plotly line chart of Financial vs Concall score per snapshot from `/api/individual/history` (`renderIndTrend`), and a snapshot table. Series colours are fixed categorical slots 1–2 (blue/orange, stepped per light/dark)
 
-Layout: left sidebar nav + top bar (date filter, search, export, dark mode). Views (`activeModule`, deep-linkable as `#<view>` / `#report/<Company>`): Overview (`dashboard`), Individual stocks (`individual`, default sub-tab Stocks), Sectors (`sector`), Report viewer (`report`), Sector pipeline, Individual pipeline (config left; progress, cache prompt, logs, results right), Settings (system-prompt overrides, sent with the next run), Files (`fileManager`). Signal/score colours come from the existing `getSignalColor` / `getScoreColor` helpers (Law #1 colour copy) and are shown as dots, not recoloured
+**Holdings** view (`holdings`) is the Individual stocks section itself, shown with every row source (`indAllData`, comparison/aligned/divergent/missing, tier summary, sector list) cut to held companies via `holdingsMode` / `hlFilter` — so its KPI cards, tabs and filters always match the Individual page. It adds a holdings card (search over analysed + sector-screener companies, remove chips). The report viewer and the cross-reference modal have an Add to holdings / Remove button under the company name
+
+Layout: left sidebar nav + top bar (date filter, search, export, dark mode). Views (`activeModule`, deep-linkable as `#<view>` / `#report/<Company>`): Overview (`dashboard`), Individual stocks (`individual`, default sub-tab Stocks), Holdings (`holdings`), Sectors (`sector`), Report viewer (`report`), Sector pipeline, Individual pipeline (config left; progress, cache prompt, logs, results right), Settings (system-prompt overrides, sent with the next run), Files (`fileManager`). Signal/score colours come from the existing `getSignalColor` / `getScoreColor` helpers (Law #1 colour copy) and are shown as dots, not recoloured
 
 ## Key Design Decisions
 

@@ -32,7 +32,7 @@ Imports from `Full App/backend/services/` via `sys.path`:
 
 ## Data
 
-- `holdings.json` — persistent holdings store (auto-created)
+- `holdings.json` — persistent holdings store (auto-created). Also read/written by the Full App Holdings view (`Full App/backend/routers/holdings.py`); keep the schema in step with it
 - Reads/writes to `../Individual_Stocks/` and `../Sector/` (shared data dirs)
 
 ## Critical: Do NOT Change
