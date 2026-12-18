@@ -97,7 +97,19 @@ def get_claude_client():
         return None
     import anthropic
 
-    return anthropic.Anthropic(api_key=api_key)
+    return anthropic.Anthropic(api_key=api_key, max_retries=3)
+
+
+def _claude(model_name):
+    """(client, model_id) for a Claude alias."""
+    claude_client = get_claude_client()
+    if claude_client is None:
+        raise ValueError("ANTHROPIC_API_KEY is not set.")
+    return claude_client, {
+        "claude-haiku": CLAUDE_HAIKU,
+        "claude-sonnet": CLAUDE_SONNET,
+        "claude-opus": CLAUDE_OPUS,
+    }[model_name]
 
 
 def resolve_gemini_model_id(model_name):
@@ -240,21 +252,11 @@ def llm(system_prompt, user_prompt, model_name):
             prompts = build_prompt(system_prompt, user_prompt, "openai")
             return _openai_chat(GPT4O, prompts)
         case "claude-haiku" | "claude-sonnet" | "claude-opus":
-            claude_client = get_claude_client()
-            if claude_client is None:
-                raise ValueError("ANTHROPIC_API_KEY is not set.")
-            claude_model = {
-                "claude-haiku": CLAUDE_HAIKU,
-                "claude-sonnet": CLAUDE_SONNET,
-                "claude-opus": CLAUDE_OPUS,
-            }[model_name]
-            response = claude_client.messages.create(
-                model=claude_model,
-                max_tokens=8096,
-                system=system_prompt + NON_INTERACTIVE,
-                messages=[{"role": "user", "content": user_prompt}],
+            claude_client, claude_model = _claude(model_name)
+            return claude_text(
+                claude_client, claude_model, system_prompt + NON_INTERACTIVE, user_prompt,
+                needs_followup=is_clarification_request, followup=OPENAI_PROCEED_FOLLOWUP,
             )
-            return response.content[0].text
         case _:
             return "Unknown model"
 
@@ -406,10 +408,23 @@ def is_complete_search_output(text) -> bool:
     return not (is_clarification_request(text) and len(text) < 3000)
 
 
+def claude_llm_search(system_prompt, user_prompt, model_name="claude-sonnet"):
+    """Claude server-side web search / web fetch (see claude_service.claude_search)."""
+    claude_client, claude_model = _claude(model_name)
+    return claude_search(
+        claude_client, claude_model, system_prompt + NON_INTERACTIVE, user_prompt,
+        is_complete=is_complete_search_output,
+        followup=OPENAI_PROCEED_FOLLOWUP + " The output MUST include the markdown table(s) specified in the original request.",
+    )
+
+
 def web_search_llm(system_prompt, user_prompt, company_name, model_name):
-    """Search-grounded call: OpenAI web search for openai aliases, else Gemini Google Search."""
+    """Search-grounded call: OpenAI web search for openai aliases, Claude web search for
+    claude aliases, else Gemini Google Search."""
     if model_name in OPENAI_SEARCH_ALIASES:
         return openai_llm_search(system_prompt, user_prompt, model_name)
+    if model_name in CLAUDE_ALIASES:
+        return claude_llm_search(system_prompt, user_prompt, model_name)
     return gemini_llm_kpi(system_prompt, user_prompt, company_name, model_name)
 
 
@@ -457,7 +472,11 @@ def llm_checked(system_prompt, user_prompt, model_name, check, fix_note):
 
 
 def llm_structured_json(system_prompt, user_prompt, model_name):
-    """Step 2: OpenAI aliases use JSON mode (always parseable); other providers use llm()."""
+    """Step 2: OpenAI aliases use JSON mode, Claude aliases JSON-only + parse check
+    (always parseable); other providers use llm()."""
+    if model_name in CLAUDE_ALIASES:
+        claude_client, claude_model = _claude(model_name)
+        return claude_json(claude_client, claude_model, system_prompt + NON_INTERACTIVE, user_prompt)
     if model_name in ("openai", "gpt4o"):
         model_id = GPT4O if model_name == "gpt4o" else OPENAI_MODEL
         return _openai_chat(
@@ -505,6 +524,9 @@ _FULL_APP_DIR = str(Path(__file__).resolve().parent.parent / "Full App")
 if _FULL_APP_DIR not in sys.path:
     sys.path.insert(0, _FULL_APP_DIR)
 from backend.services import prompts as _shared_prompts  # noqa: E402
+from backend.services.claude_service import (  # noqa: E402  (one copy of every Claude call)
+    CLAUDE_ALIASES, claude_text, claude_json, claude_search,
+)
 
 DEFAULT_SYSTEM_PROMPT_SCREENER      = _shared_prompts.DEFAULT_SYSTEM_PROMPT_SCREENER_IND
 DEFAULT_SYSTEM_PROMPT_JSON          = _shared_prompts.DEFAULT_SYSTEM_PROMPT_JSON_IND
@@ -974,6 +996,16 @@ def run_step_6():
             )
             st.session_state.concall_source = "openai_search"
             add_log("OpenAI web search Walk the Talk successful (search-grounded).")
+        elif st.session_state.model_step6 in CLAUDE_ALIASES:
+            up = user_prompt_walkthetalk_search(
+                company_name, st.session_state.url.strip(), st.session_state.annual_actuals
+            )
+            st.session_state.result_walkthetalk = best_walkthetalk_search(
+                lambda: claude_llm_search(WEB_SEARCH_SYSTEM, up, st.session_state.model_step6),
+                add_log,
+            )
+            st.session_state.concall_source = "claude_search"
+            add_log("Claude web search Walk the Talk successful (search-grounded).")
         else:
             st.session_state.result_walkthetalk = best_walkthetalk_search(
                 lambda: walkthetalk_gemini_search(company_name, st.session_state.model_step6),

@@ -1,4 +1,4 @@
-# CLAUDE.md — individual (Individual Stock Analysis Pipeline)
+﻿# CLAUDE.md — individual (Individual Stock Analysis Pipeline)
 
 Streamlit app that takes a single Screener.in company URL and runs an 8-step LLM pipeline to produce financial analysis, management credibility ("Walk the Talk"), and concall scoring reports.
 
@@ -44,7 +44,7 @@ Step 7: LLM scores management credibility → saved to Individual_Stocks/{Compan
 - **Multi-model dispatch**: `llm()` routes to OpenAI/GPT-4o/Gemini via match/case. Each step has its own model selector.
 - **Prompt-driven**: All analysis logic lives in system prompts (editable in UI). Code changes rarely needed for analysis tweaks.
 - **Caching**: Step 1 results cached as files in `Sector/{sub_sector}/{company}.txt`. API status cached in session state.
-- **Web search grounding**: Steps 4 and 6 dispatch on the selected model alias — `openai`/`gpt4o` use the OpenAI Responses API `web_search` tool (`openai_llm_search`; default), Gemini aliases use `google.genai.types.GoogleSearch`. Step 6 sets `concall_source` to `openai_search` / `gemini_search` / `llm_synthesis`. Both have fallback paths.
+- **Web search grounding**: Steps 4 and 6 dispatch on the selected model alias — `openai`/`gpt4o` use the OpenAI Responses API `web_search` tool (`openai_llm_search`; default), Claude aliases use Claude server-side web search + web fetch (`claude_llm_search` -> `Full App/backend/services/claude_service.py`), Gemini aliases use `google.genai.types.GoogleSearch`. Step 6 sets `concall_source` to `openai_search` / `claude_search` / `gemini_search` / `llm_synthesis`. Both have fallback paths.
 - **Step-by-step mode**: Each step can be run individually with dependency checking (e.g., Step 1 requires Step 0 output).
 - **Text cleaning**: `clean_text_for_llm()` removes citations, emojis, broken table rows before passing to LLM.
 

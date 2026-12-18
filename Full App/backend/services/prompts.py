@@ -217,11 +217,15 @@ def prompt_concall_score(company_name, concall_analysis, data_source: str = "llm
         "Guidance entries are sourced from actual concall transcripts or official filings fetched at runtime."
         if data_source == "openai_search"
         else
+        "**Data Confidence: HIGH** — Input was produced by Claude with live web search grounding. "
+        "Guidance entries are sourced from actual concall transcripts or official filings fetched at runtime."
+        if data_source == "claude_search"
+        else
         "**Data Confidence: LOW** — Input was produced by LLM synthesis from training data; no live concall transcripts were fetched. "
         "Guidance targets marked 'inferred' were not verified against actual transcripts. "
         "Treat the final credibility score as directional only, not auditable."
     )
-    data_confidence = ("HIGH — search-grounded" if data_source in ("gemini_search", "openai_search")
+    data_confidence = ("HIGH — search-grounded" if data_source in ("gemini_search", "openai_search", "claude_search")
                        else "LOW — synthesized from training data, not auditable")
     return _render("individual", "prompt_concall_score", company_name=company_name,
                    concall_analysis=concall_analysis, confidence_banner=confidence_banner,

@@ -11,6 +11,7 @@ from backend.config import SECTOR_DIR, INDIVIDUAL_DIR
 from backend.services.pipeline_manager import PipelineManager
 from backend.services.llm_service import (
     llm, web_search_llm, openai_llm_search, OPENAI_SEARCH_ALIASES,
+    claude_llm_search, CLAUDE_ALIASES,
     llm_checked, llm_structured_json, has_overall_score, has_credibility_score, is_complete_search_output,
     FIX_OVERALL_SCORE, FIX_CREDIBILITY_SCORE, FIX_WALKTHETALK,
     clean_and_parse_json, clean_text_for_llm, resolve_gemini_model_id,
@@ -371,7 +372,9 @@ async def _step_6(run_id, r, log, model):
     )
 
     try:
-        if model in OPENAI_SEARCH_ALIASES:
+        if model in OPENAI_SEARCH_ALIASES or model in CLAUDE_ALIASES:
+            is_claude = model in CLAUDE_ALIASES
+            search_fn = claude_llm_search if is_claude else openai_llm_search
             up = prompts.user_prompt_walkthetalk_search(
                 company_name, r.get("screener_url"), r.get("annual_actuals")
             )
@@ -379,14 +382,14 @@ async def _step_6(run_id, r, log, model):
             try:
                 result = await asyncio.to_thread(
                     prompts.best_walkthetalk_search,
-                    lambda: openai_llm_search(search_system, up, model), attempt_logs.append,
+                    lambda: search_fn(search_system, up, model), attempt_logs.append,
                 )
             finally:
                 for msg in attempt_logs:
                     log(msg)
             r["result_walkthetalk"] = result
-            r["concall_source"] = "openai_search"
-            log("OpenAI web search Walk the Talk successful (search-grounded).")
+            r["concall_source"] = "claude_search" if is_claude else "openai_search"
+            log(f"{'Claude' if is_claude else 'OpenAI'} web search Walk the Talk successful (search-grounded).")
         else:
             await _step_6_gemini(r, log, model, search_system)
     except Exception as e:

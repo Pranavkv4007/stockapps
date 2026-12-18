@@ -104,7 +104,7 @@ SAMPLE_ARGS = {
     "user_prompt_walkthetalk": [("<COMPANY>",), ("<COMPANY>", "<URL>", "<ACTUALS>")],
     "user_prompt_walkthetalk_search": [("<COMPANY>",), ("<COMPANY>", "<URL>", "<ACTUALS>")],
     "prompt_concall_score": [("<COMPANY>", "<CONCALL>", ds)
-                             for ds in ("llm_synthesis", "gemini_search", "openai_search")],
+                             for ds in ("llm_synthesis", "gemini_search", "openai_search", "claude_search")],
 }
 
 GUARD_BLOCKS = [

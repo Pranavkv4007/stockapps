@@ -9,6 +9,7 @@ import json
 import hashlib
 
 from backend.services.prompts import NON_INTERACTIVE
+from backend.services.claude_service import CLAUDE_ALIASES, claude_text, claude_json, claude_search
 from backend.config import OPENAI_MODEL, GPT4O, GEMINI_MODEL, CLAUDE_HAIKU, CLAUDE_SONNET, CLAUDE_OPUS, GEMINI_FLASH_LITE, GEMINI_FLASH, GEMINI_PRO, MODEL_IDS
 
 # Lazy singletons
@@ -77,8 +78,21 @@ def get_claude_client():
         if not api_key:
             return None
         import anthropic
-        _claude_client = anthropic.Anthropic(api_key=api_key)
+        # SDK default is 2 retries; one more for long pipeline runs (same as OpenAI).
+        _claude_client = anthropic.Anthropic(api_key=api_key, max_retries=3)
     return _claude_client
+
+
+def _claude(model_name):
+    """(client, model_id) for a Claude alias."""
+    claude_client = get_claude_client()
+    if claude_client is None:
+        raise ValueError("ANTHROPIC_API_KEY is not set.")
+    return claude_client, {
+        "claude-haiku": CLAUDE_HAIKU,
+        "claude-sonnet": CLAUDE_SONNET,
+        "claude-opus": CLAUDE_OPUS,
+    }[model_name]
 
 
 # ── Non-interactive guard (all providers) ───────────────────────────────────
@@ -175,27 +189,20 @@ def llm(system_prompt, user_prompt, model_name):
             prompts = build_prompt(system_prompt, user_prompt, "openai")
             return _openai_chat(GPT4O, prompts)
         case "claude-haiku" | "claude-sonnet" | "claude-opus":
-            claude_client = get_claude_client()
-            if claude_client is None:
-                raise ValueError("ANTHROPIC_API_KEY is not set.")
-            claude_model = {
-                "claude-haiku": CLAUDE_HAIKU,
-                "claude-sonnet": CLAUDE_SONNET,
-                "claude-opus": CLAUDE_OPUS,
-            }[model_name]
-            response = claude_client.messages.create(
-                model=claude_model,
-                max_tokens=8096,
-                system=system_prompt + NON_INTERACTIVE,
-                messages=[{"role": "user", "content": user_prompt}],
+            claude_client, claude_model = _claude(model_name)
+            return claude_text(
+                claude_client, claude_model, system_prompt + NON_INTERACTIVE, user_prompt,
+                needs_followup=is_clarification_request, followup=OPENAI_PROCEED_FOLLOWUP,
             )
-            return response.content[0].text
         case _:
             return "Unknown model"
 
 
 def llm_json(system_prompt, user_prompt, model_name="gemini-flash"):
-    """Call LLM with enforced JSON output. Supports Gemini (default) and OpenAI."""
+    """Call LLM with enforced JSON output. Supports Gemini (default), OpenAI and Claude."""
+    if model_name in CLAUDE_ALIASES:
+        claude_client, claude_model = _claude(model_name)
+        return claude_json(claude_client, claude_model, system_prompt + NON_INTERACTIVE, user_prompt)
     if model_name in ("gemini", "gemini-flash-lite", "gemini-flash", "gemini-pro"):
         from google.genai import types
         gemini_client = get_gemini_client()
@@ -306,10 +313,23 @@ def is_complete_search_output(text) -> bool:
     return not (is_clarification_request(text) and len(text) < 3000)
 
 
+def claude_llm_search(system_prompt, user_prompt, model_name="claude-sonnet"):
+    """Claude server-side web search / web fetch (see claude_service.claude_search)."""
+    claude_client, claude_model = _claude(model_name)
+    return claude_search(
+        claude_client, claude_model, system_prompt + NON_INTERACTIVE, user_prompt,
+        is_complete=is_complete_search_output,
+        followup=OPENAI_PROCEED_FOLLOWUP + " The output MUST include the markdown table(s) specified in the original request.",
+    )
+
+
 def web_search_llm(system_prompt, user_prompt, company_name, model_name):
-    """Search-grounded call: OpenAI web search for openai aliases, else Gemini Google Search."""
+    """Search-grounded call: OpenAI web search for openai aliases, Claude web search for
+    claude aliases, else Gemini Google Search."""
     if model_name in OPENAI_SEARCH_ALIASES:
         return openai_llm_search(system_prompt, user_prompt, model_name)
+    if model_name in CLAUDE_ALIASES:
+        return claude_llm_search(system_prompt, user_prompt, model_name)
     return gemini_llm_kpi(system_prompt, user_prompt, company_name, model_name)
 
 
@@ -357,7 +377,10 @@ def llm_checked(system_prompt, user_prompt, model_name, check, fix_note):
 
 
 def llm_structured_json(system_prompt, user_prompt, model_name):
-    """Step 2: OpenAI aliases use JSON mode (always parseable); other providers use llm()."""
+    """Step 2: OpenAI aliases use JSON mode, Claude aliases JSON-only + parse check
+    (always parseable); other providers use llm()."""
+    if model_name in CLAUDE_ALIASES:
+        return llm_json(system_prompt, user_prompt, model_name)
     if model_name in ("openai", "gpt4o"):
         model_id = GPT4O if model_name == "gpt4o" else OPENAI_MODEL
         return _openai_chat(

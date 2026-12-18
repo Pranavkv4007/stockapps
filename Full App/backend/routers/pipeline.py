@@ -341,6 +341,12 @@ MODEL_PRESETS = {
         "individual": {"step1": "gemini-flash", "step2": "gemini-flash-lite", "step3": "gemini-flash", "step4": "gemini-flash",
                        "step5": "gemini-pro", "step6": "gemini-pro", "step7": "gemini-flash"},
     },
+    # Haiku for extraction / JSON; Sonnet for KPI design, search-grounded steps and scoring.
+    "claude": {
+        "sector": {"model_screener": "claude-haiku", "model_score": "claude-sonnet", "model_json": "claude-haiku"},
+        "individual": {"step1": "claude-haiku", "step2": "claude-haiku", "step3": "claude-sonnet", "step4": "claude-sonnet",
+                       "step5": "claude-sonnet", "step6": "claude-sonnet", "step7": "claude-sonnet"},
+    },
 }
 
 # Last selection submitted from the UI (in-memory; resets on server restart)

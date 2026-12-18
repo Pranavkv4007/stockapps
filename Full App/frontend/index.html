@@ -935,6 +935,7 @@
                             <div class="flex gap-1">
                                 <button class="btn btn-sm" @click="applyPreset('openai', 'sector')">All OpenAI</button>
                                 <button class="btn btn-sm" @click="applyPreset('gemini', 'sector')">All Gemini</button>
+                                <button class="btn btn-sm" @click="applyPreset('claude', 'sector')">All Claude</button>
                             </div>
                         </div>
                         <label class="flex items-center justify-between gap-3">
@@ -1084,6 +1085,7 @@
                             <div class="flex gap-1">
                                 <button class="btn btn-sm" @click="applyPreset('openai', 'individual')">All OpenAI</button>
                                 <button class="btn btn-sm" @click="applyPreset('gemini', 'individual')">All Gemini</button>
+                                <button class="btn btn-sm" @click="applyPreset('claude', 'individual')">All Claude</button>
                             </div>
                         </div>
                         <template x-for="(label, idx) in ['Extraction', 'JSON', 'KPIs', 'KPI values', 'Analysis', 'Walk the Talk', 'Concall']" :key="idx">

@@ -1,4 +1,4 @@
-# Individual Stock Pipeline: Prompt Map
+﻿# Individual Stock Pipeline: Prompt Map
 
 The prompt text is **not** in this document. It lives in `prompts/individual/<NAME>.md`, which the Full App (`Full App/backend/services/prompts.py`), `individual/IndividualStockApp.py` and `MultiStock/MultiStockApp.py` (Steps 1–7) all load. Edit those files. This page only says which file each step uses and what fills its placeholders.
 
@@ -22,13 +22,13 @@ The prompt text is **not** in this document. It lives in `prompts/individual/<NA
 ## Text added by code (kept in `prompts.py`, not in the files)
 
 - **Steps 6 and 7 (Walk the Talk):** `_walkthetalk_company_context()` appends the "COMPANY IDENTITY & REPORTED ACTUALS" block when a screener URL or the `annual_actuals_table()` figures are available.
-- **Step 7:** `prompt_concall_score()` picks `{confidence_banner}` and `{data_confidence}` from `data_source`. `gemini_search` / `openai_search` give a HIGH banner and "HIGH — search-grounded"; `llm_synthesis` gives a LOW banner and "LOW — synthesized from training data, not auditable".
+- **Step 7:** `prompt_concall_score()` picks `{confidence_banner}` and `{data_confidence}` from `data_source`. `gemini_search` / `openai_search` / `claude_search` give a HIGH banner and "HIGH — search-grounded"; `llm_synthesis` gives a LOW banner and "LOW — synthesized from training data, not auditable".
 - **Step 3:** the text of the optional `{sub_sector_line}` / `{region_line}` lines.
 
 ## Search backends and fallbacks
 
 - **Step 4a:** the model alias picks the backend through `web_search_llm()`. `openai` / `gpt4o` use the OpenAI Responses API `web_search` tool (default: `openai` = gpt-5-mini). Gemini aliases use Google Search grounding. Any failure, including an OpenAI response that ran no web search, falls back to Step 4b.
-- **Step 6:** with `openai` / `gpt4o`, the run uses OpenAI `web_search` and sets `concall_source` = `openai_search`. With a Gemini alias it uses Google Search grounding and sets `concall_source` = `gemini_search`. If search fails, `user_prompt_walkthetalk` runs on training data. That output is prefixed with the `⚠️ DATA SOURCE: LLM SYNTHESIS` disclaimer (`_SYNTHESIS_DISCLAIMER`) and `concall_source` = `llm_synthesis`.
+- **Step 6:** with `openai` / `gpt4o`, the run uses OpenAI `web_search` and sets `concall_source` = `openai_search`. With a Claude alias it uses Claude web search + web fetch (`claude_service.claude_search`) and sets `concall_source` = `claude_search`. With a Gemini alias it uses Google Search grounding and sets `concall_source` = `gemini_search`. If search fails, `user_prompt_walkthetalk` runs on training data. That output is prefixed with the `⚠️ DATA SOURCE: LLM SYNTHESIS` disclaimer (`_SYNTHESIS_DISCLAIMER`) and `concall_source` = `llm_synthesis`.
 
 ## Unattended-chain plumbing (code, not prompt files)
 

@@ -1,4 +1,4 @@
-# CLAUDE.md — Full App (Stock Analysis Hub)
+﻿# CLAUDE.md — Full App (Stock Analysis Hub)
 
 Unified FastAPI backend + single-page HTML frontend that combines the Sector Screener, Individual Stock Analyzer, and Visualization dashboards into one app. Also exposes pipeline execution via API with SSE streaming.
 
